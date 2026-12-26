@@ -1,5 +1,6 @@
 import * as db from './db.js';
-import {scale} from './nutrition.js';
+import {scale,withEnergy} from './nutrition.js';
+import * as online from './online.js';
 const G=1,MG=1e-3,UG=1e-6;
 const MAIN=[['kcal','Energie','kcal'],['kj','Energie','kJ'],['protein','Protein'],['carbs','Kohlenhydrate'],['sugar','davon Zucker'],['fat','Fett'],['satFat','davon gesättigt'],['fiber','Ballaststoffe'],['salt','Salz']];
 const MORE=[['monoFat','Einfach ungesättigt'],['polyFat','Mehrfach ungesättigt'],['sodium','Natrium','mg'],
@@ -7,6 +8,8 @@ const MORE=[['monoFat','Einfach ungesättigt'],['polyFat','Mehrfach ungesättigt
 ['calcium','Calcium','mg'],['magnesium','Magnesium','mg'],['potassium','Kalium','mg'],['iron','Eisen','mg'],['zinc','Zink','mg'],['phosphorus','Phosphor','mg'],['selenium','Selen','µg'],['iodine','Jod','µg']];
 const factor=u=>({mg:MG,'µg':UG}[u]??G);
 const SIZES=[['piece','Stück'],['portion','Portion'],['tbsp','Esslöffel'],['tsp','Teelöffel']];
+const line=s=>([k,n,u='g'])=>`<div class="row"><span>${n}</span><span>${!s[k]?'–':s[k].trace?'Spuren':(s[k].estimated?'≈ ':'')+fmt(s[k].value/factor(u))+' '+u}</span></div>`;
+export const nutrientRows=(n,open)=>{const l=line(withEnergy(n));return MAIN.map(l).join('')+`<details${open?' open':''}><summary>Weitere Nährstoffe, Vitamine, Mineralstoffe</summary>${MORE.map(l).join('')}</details>`};
 const SOURCE='Max Rubner-Institut (2025): Bundeslebensmittelschlüssel (BLS), Version 4.0, CC BY 4.0, DOI 10.25826/Data20251217-134202-0. Umgerechnet und auf ausgewählte Nährstoffe gekürzt.';
 export const esc=s=>String(s??'').replace(/[&<>"']/g,c=>`&#${c.charCodeAt(0)};`);
 const norm=s=>s.toLowerCase().replace(/ß/g,'ss').normalize('NFD').replace(/\p{M}/gu,'');
@@ -33,9 +36,11 @@ function search(list,q){
 }
 let query='',filter='all';
 async function list(el){
- el.innerHTML=`<h1>Lebensmittel</h1><p><a class="btn" href="#new">Eigenes anlegen</a></p>
+ el.innerHTML=`<h1>Lebensmittel</h1><p><a class="btn" href="#scan">Barcode scannen</a> <a class="btn" href="#new">Eigenes anlegen</a></p>
  <input type="search" id="q" placeholder="Suchen, z. B. Apfel roh" aria-label="Lebensmittel suchen">
- <p>${[['all','Alle'],['own','Eigene'],['fav','Favoriten']].map(([k,t])=>`<button class="chip" data-f="${k}" aria-pressed="${filter===k}">${t}</button>`).join(' ')}</p><div id="hits" aria-live="polite">lädt …</div>`;
+ <p>${[['all','Alle'],['own','Eigene'],['fav','Favoriten'],['arch','Archiv']].map(([k,t])=>`<button class="chip" data-f="${k}" aria-pressed="${filter===k}">${t}</button>`).join(' ')}</p><div id="hits" aria-live="polite">lädt …</div><p><button id="online">Bei Open Food Facts suchen</button></p><p class="muted">Dabei wird der Suchbegriff an Open Food Facts gesendet.</p><div id="off" aria-live="polite"></div>`;
+ const box=el.querySelector('#off');
+ el.querySelector('#online').onclick=()=>{const t=el.querySelector('#q').value.trim();t?online.results(box,t):box.textContent='Bitte zuerst einen Suchbegriff eingeben.'};
  const q=el.querySelector('#q'),hits=el.querySelector('#hits');q.value=query;
  const {own,fav}=await load();
  let base=[],warn='';
@@ -44,10 +49,10 @@ async function list(el){
   query=q.value;
   const all=[...own.filter(f=>!f.archived),...base];
   const pool=filter==='own'?all.filter(f=>f.source!=='bls'):filter==='fav'?all.filter(f=>fav.has(f.id)):all;
-  const found=filter==='all'&&!query.trim()?pool.filter(f=>f.source!=='bls'||fav.has(f.id)):search(pool,query);
+  const found=filter==='arch'?search(own.filter(f=>f.archived),query):filter==='all'&&!query.trim()?pool.filter(f=>f.source!=='bls'||fav.has(f.id)):search(pool,query);
   hits.innerHTML=warn+(found.slice(0,50).map(row).join('')||'<p class="muted">Nichts gefunden. Tippe zum Suchen oder lege ein eigenes Lebensmittel an.</p>')+(found.length>50?`<p class="muted">50 von ${found.length} Treffern. Suche genauer.</p>`:'');
  };
- q.oninput=show;
+ q.oninput=()=>{box.textContent='';show()};
  el.querySelectorAll('[data-f]').forEach(b=>b.onclick=()=>{filter=b.dataset.f;el.querySelectorAll('[data-f]').forEach(x=>x.setAttribute('aria-pressed',x===b));show()});
  show();
 }
@@ -59,7 +64,8 @@ async function detail(el,id){
  el.innerHTML=`<p><a href="#lebensmittel">‹ Lebensmittel</a></p><h1>${esc(f.name)}</h1><p class="muted">${esc([f.brand,f.category].filter(Boolean).join(', '))}</p>
  <p><button id="fav" aria-pressed="${fav.has(id)}"></button> <a class="btn" href="#edit/${encodeURIComponent(id)}">${f.source==='bls'?'Als eigenes kopieren':'Bearbeiten'}</a>${f.source==='bls'?'':` <button id="arch">${f.archived?'Wiederherstellen':'Archivieren'}</button>`}</p>
  <label>Menge in ${f.referenceUnit} <input id="amount" inputmode="decimal" value="100"></label><div id="values"></div>
- ${f.source==='bls'?`<p class="muted">${SOURCE}</p>`:''}`;
+ ${f.ingredients?`<h2>Zutaten</h2><p>${esc(f.ingredients)}</p>`:''}${f.allergens?.length?`<p>Allergene laut Quelle: ${esc(f.allergens.join(', '))}</p>`:''}
+ ${f.source==='bls'?`<p class="muted">${SOURCE}</p>`:f.source==='off'?`<p class="muted">Quelle: Open Food Facts (ODbL), Stand ${new Date(f.lastUpdated).toLocaleDateString('de-DE')}</p>`:''}`;
  const star=el.querySelector('#fav'),label=()=>star.textContent=fav.has(id)?'★ Favorit':'☆ Als Favorit';label();
  star.onclick=async()=>{fav.has(id)?fav.delete(id):fav.add(id);await db.put('settings',{id:'favorites',ids:[...fav]});star.setAttribute('aria-pressed',fav.has(id));label()};
  const arch=el.querySelector('#arch');
@@ -69,15 +75,14 @@ async function detail(el,id){
   const open=values.querySelector('details')?.open;
   const s=scale(f,Number(amount.value.replace(',','.')||NaN),f.referenceUnit);
   if(!s){values.innerHTML='<p>Bitte eine Menge ab 0 eingeben.</p>';return}
-  const line=([k,n,u='g'])=>`<div class="row"><span>${n}</span><span>${!s[k]?'–':s[k].trace?'Spuren':(s[k].estimated?'≈ ':'')+fmt(s[k].value/factor(u))+' '+u}</span></div>`;
-  values.innerHTML=MAIN.map(line).join('')+`<details${open?' open':''}><summary>Weitere Nährstoffe, Vitamine, Mineralstoffe</summary>${MORE.map(line).join('')}</details><p class="muted">– bedeutet: keine Angabe</p>`;
+  values.innerHTML=nutrientRows(s,open)+'<p class="muted">– bedeutet: keine Angabe, ≈ geschätzt</p>';
  };
  amount.oninput=show;show();
 }
 
-async function form(el,id){
+async function form(el,id,barcode){
  const {own}=await load(),src=id?await find(id,own):null,isOwn=src&&src.source!=='bls';
- const f=src??{name:'',referenceUnit:'g',nutrients:{}};
+ const f=src??{name:'',barcode,referenceUnit:'g',nutrients:{}};
  const val=(k,u)=>f.nutrients[k]?String(Number((f.nutrients[k].value/factor(u)).toPrecision(6))).replace('.',','):'';
  const input=(name,label,value,mode='text')=>`<label class="row"><span>${label}</span><input name="${name}" value="${esc(value)}" inputmode="${mode}"></label>`;
  const nut=([k,n,u='g'])=>input('n_'+k,`${n} (${u})`,val(k,u),'decimal');
@@ -109,6 +114,6 @@ async function form(el,id){
  };
 }
 export function show(el,page,id){
- const run=page==='food'?detail(el,id):page==='new'||page==='edit'?form(el,id):list(el);
+ const run=page==='food'?detail(el,id):page==='new'?form(el,null,id):page==='edit'?form(el,id):page==='scan'?Promise.resolve(online.scan(el)):page==='off'?online.preview(el,id):list(el);
  run.catch(e=>el.innerHTML=`<p>Fehler: ${esc(e.message)}. Bitte die App neu öffnen.</p>`);
 }

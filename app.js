@@ -1,7 +1,8 @@
 import * as db from './db.js';
 import * as backup from './backup.js';
 import * as foods from './foods.js';
-const VERSION='0.3';
+import * as scanner from './scanner.js';
+const VERSION='0.4';
 const $=id=>document.getElementById(id);
 const icons={
  home:'M3 11l9-7 9 7v9h-6v-6H9v6H3z',
@@ -38,21 +39,22 @@ async function diagnose(){
  set('d-store',p===undefined?'unbekannt':p?'ja':'nein');
 }
 function render(){
+ scanner.stop();
  const [page,arg]=location.hash.slice(1).split('/');
- const isFood=['lebensmittel','food','new','edit'].includes(page);
+ const isFood=['lebensmittel','food','new','edit','scan','off'].includes(page);
  const key=isFood?'lebensmittel':views[page]?page:'uebersicht';
  const date=key==='uebersicht'?`<p class="muted">${new Date().toLocaleDateString('de-DE',{weekday:'long',day:'numeric',month:'long'})}</p>`:'';
  $('main').innerHTML=`<h1>${key==='uebersicht'?'Heute':pages[key][0]}</h1>${date}${views[key]()}`;
  const tab=['verlauf','einstellungen'].includes(key)&&matchMedia('(max-width:699px)').matches?'mehr':key;
  document.querySelectorAll('nav a').forEach(a=>a.hash==='#'+tab?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current'));
  scrollTo(0,0);
- if(isFood)foods.show($('main'),page,arg&&decodeURIComponent(arg));
+ if(isFood){const box=document.createElement('div');$('main').replaceChildren(box);foods.show(box,page,arg&&decodeURIComponent(arg))}
  if(key==='uebersicht')foods.load().then(async({own,fav})=>{const el=$('favs');if(!el)return;const mine=own.filter(f=>fav.has(f.id)&&!f.archived);el.innerHTML=mine.map(foods.row).join('')+(fav.size>mine.length?'<a class="row" href="#lebensmittel">Weitere unter Lebensmittel › Favoriten</a>':'')||'<p class="muted">Noch keine Favoriten.</p>'});
  if(key==='einstellungen'){diagnose();setup()}
 }
 addEventListener('hashchange',render);
 matchMedia('(max-width:699px)').addEventListener('change',render);
-document.addEventListener('visibilitychange',()=>{if(!document.hidden&&['','#uebersicht'].includes(location.hash))render()});
+document.addEventListener('visibilitychange',()=>{if(document.hidden)scanner.stop();else if(location.hash==='#scan')render();if(!document.hidden&&['','#uebersicht'].includes(location.hash))render()});
 function setup(){
  const say=t=>{if($('msg'))$('msg').textContent=t};
  const guard=fn=>async e=>{try{await fn(e)}catch(x){say(x.name==='QuotaExceededError'?'Nicht genug Speicherplatz. Bitte Platz schaffen und erneut versuchen.':'Fehler: '+x.message)}};

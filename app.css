@@ -36,3 +36,6 @@ a.row{color:inherit}
 .chip{background:var(--side);color:var(--text)}
 .chip[aria-pressed=true]{background:var(--accent);color:var(--on)}
 summary{padding:14px 0;cursor:pointer}
+.cam{position:relative;background:#000;border-radius:12px;overflow:hidden;min-height:180px}
+.cam video{display:block;width:100%}
+.cam div{position:absolute;inset:30% 10%;border:3px solid #fff;border-radius:10px}
