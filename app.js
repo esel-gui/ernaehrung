@@ -1,6 +1,7 @@
 import * as db from './db.js';
 import * as backup from './backup.js';
-const VERSION='0.2';
+import * as foods from './foods.js';
+const VERSION='0.3';
 const $=id=>document.getElementById(id);
 const icons={
  home:'M3 11l9-7 9 7v9h-6v-6H9v6H3z',
@@ -18,16 +19,16 @@ $('nav').innerHTML=Object.entries(pages).map(([k,[t,i,c='']])=>`<a href="#${k}" 
 
 const empty=t=>`<p class="muted">${t}</p>`;
 const views={
- uebersicht:()=>['Frühstück','Mittagessen','Abendessen','Snacks'].map(m=>`<div class="row"><span>${m}</span><span class="muted">noch leer</span></div>`).join('')+'<h2>Favoriten</h2>'+empty('Favoriten erscheinen hier, sobald du Lebensmittel anlegen kannst.'),
+ uebersicht:()=>['Frühstück','Mittagessen','Abendessen','Snacks'].map(m=>`<div class="row"><span>${m}</span><span class="muted">noch leer</span></div>`).join('')+'<h2>Favoriten</h2><div id="favs"></div>',
  tagebuch:()=>empty('Das Tagebuch folgt in Phase 5.'),
- lebensmittel:()=>empty('Eigene Lebensmittel und die Suche folgen in Phase 3 und 4.'),
+ lebensmittel:()=>'',
  rezepte:()=>empty('Rezepte folgen in Phase 6.'),
  verlauf:()=>empty('Der Verlauf folgt in Phase 7.'),
  mehr:()=>'<a class="row" href="#verlauf">Verlauf</a><a class="row" href="#einstellungen">Einstellungen</a>',
  einstellungen:()=>`<h2>Datensicherung</h2><p class="muted" id="counts">prüfe …</p>
  <p><button id="export">Backup exportieren</button> <button id="import">Backup importieren</button></p>
  <input type="file" id="file" accept=".json,application/json" hidden><div id="msg" role="status"></div>
- <h2>Test</h2><p><button id="add">Testeintrag anlegen</button> <button id="del">Testeinträge löschen</button></p>`+'<h2>Diagnose</h2>'+[['Version',VERSION],['Start','d-start'],['Offline bereit','d-sw'],['Speicher dauerhaft','d-store']].map(([a,b])=>`<div class="row"><span>${a}</span><span ${b.startsWith('d-')?`id="${b}">prüfe …`:'>'+b}</span></div>`).join('')
+ <p class="muted">Grundlebensmittel: Max Rubner-Institut (2025), Bundeslebensmittelschlüssel 4.0, CC BY 4.0.</p>`+'<h2>Diagnose</h2>'+[['Version',VERSION],['Start','d-start'],['Offline bereit','d-sw'],['Speicher dauerhaft','d-store']].map(([a,b])=>`<div class="row"><span>${a}</span><span ${b.startsWith('d-')?`id="${b}">prüfe …`:'>'+b}</span></div>`).join('')
 };
 async function diagnose(){
  const set=(id,t)=>{if($(id))$(id).textContent=t};
@@ -37,30 +38,26 @@ async function diagnose(){
  set('d-store',p===undefined?'unbekannt':p?'ja':'nein');
 }
 function render(){
- const key=views[location.hash.slice(1)]?location.hash.slice(1):'uebersicht';
+ const [page,arg]=location.hash.slice(1).split('/');
+ const isFood=['lebensmittel','food','new','edit'].includes(page);
+ const key=isFood?'lebensmittel':views[page]?page:'uebersicht';
  const date=key==='uebersicht'?`<p class="muted">${new Date().toLocaleDateString('de-DE',{weekday:'long',day:'numeric',month:'long'})}</p>`:'';
  $('main').innerHTML=`<h1>${key==='uebersicht'?'Heute':pages[key][0]}</h1>${date}${views[key]()}`;
  const tab=['verlauf','einstellungen'].includes(key)&&matchMedia('(max-width:699px)').matches?'mehr':key;
  document.querySelectorAll('nav a').forEach(a=>a.hash==='#'+tab?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current'));
  scrollTo(0,0);
+ if(isFood)foods.show($('main'),page,arg&&decodeURIComponent(arg));
+ if(key==='uebersicht')foods.load().then(async({own,fav})=>{const el=$('favs');if(!el)return;const mine=own.filter(f=>fav.has(f.id)&&!f.archived);el.innerHTML=mine.map(foods.row).join('')+(fav.size>mine.length?'<a class="row" href="#lebensmittel">Weitere unter Lebensmittel › Favoriten</a>':'')||'<p class="muted">Noch keine Favoriten.</p>'});
  if(key==='einstellungen'){diagnose();setup()}
 }
 addEventListener('hashchange',render);
 matchMedia('(max-width:699px)').addEventListener('change',render);
-document.addEventListener('visibilitychange',()=>{if(!document.hidden&&location.hash!=='#einstellungen')render()});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&['','#uebersicht'].includes(location.hash))render()});
 function setup(){
  const say=t=>{if($('msg'))$('msg').textContent=t};
  const guard=fn=>async e=>{try{await fn(e)}catch(x){say(x.name==='QuotaExceededError'?'Nicht genug Speicherplatz. Bitte Platz schaffen und erneut versuchen.':'Fehler: '+x.message)}};
  const counts=async()=>{const d=await db.readAll();if($('counts'))$('counts').textContent=`Gespeichert: ${d.foods.length} Lebensmittel, ${d.recipes.length} Rezepte, ${d.meals.length} Mahlzeiten`};
  guard(counts)();
- $('add').onclick=guard(async()=>{
-  await db.put('foods',{id:'test-'+crypto.randomUUID(),name:'Testeintrag',referenceAmount:100,referenceUnit:'g',nutrients:{kcal:{value:100}},source:'test',lastUpdated:new Date().toISOString()});
-  await counts();say('Testeintrag gespeichert.');
- });
- $('del').onclick=guard(async()=>{
-  for(const f of (await db.readAll()).foods)if(f.source==='test')await db.remove('foods',f.id);
-  await counts();say('Testeinträge gelöscht.');
- });
  $('export').onclick=guard(async()=>{
   const name=`ernaehrung-backup-${new Date().toLocaleDateString('sv')}.json`;
   const file=new File([JSON.stringify(backup.create(await db.readAll(),VERSION))],name,{type:'application/json'});
