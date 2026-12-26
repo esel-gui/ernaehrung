@@ -6,7 +6,7 @@ import * as trends from './trends.js';
 import * as recipes from './recipes.js';
 import * as diary from './diary.js';
 import * as scanner from './scanner.js';
-const VERSION='0.13';
+const VERSION='0.14';
 const $=id=>document.getElementById(id);
 const icons={
  home:'M3 11l9-7 9 7v9h-6v-6H9v6H3z',

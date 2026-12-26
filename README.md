@@ -15,6 +15,7 @@ Open Food Facts (ODbL) · zxing-wasm (MIT, siehe Lizenzdatei)
 - 0.1 Grundgerüst, offline · 0.2 Datenbank, Backup · 0.3 Lebensmittel, BLS · 0.4 Scanner, Open Food Facts
 - 0.5 Tagebuch · 0.6 Navigation, Mahlzeiten, Wasser · 0.7 Kalorienziel, Gewicht, Trends
 - 0.8 Aktivitäten, Makroverteilung · 0.9 Rezepte · 0.10 Rezeptvorschläge
+- 0.14 Bildoptionen durch Antippen des Bildes
 - 0.13 Vorschau für Vorschläge, Bilder nachträglich ändern
 - 0.12 Rezeptkarten mit Foto (s1.jpg bis s9.jpg) und Makros
 - 0.11 Kalender, häufig verwendet, Kategorien, Datenschutz, Zielgewicht im Verlauf

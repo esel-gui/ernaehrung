@@ -61,9 +61,11 @@ async function detail(el,id){
  const s=SUGGESTIONS.find(s=>s[0]===id);
  const r=s?preview(s,new Map((await all()).map(f=>[f.id,f]))):await get(id);if(!r){el.innerHTML='<p>Rezept nicht gefunden.</p>';return}
  const h=new Date().getHours(),cat=h<11?'Frühstück':h<15?'Mittagessen':h<21?'Abendessen':'Snacks';
- el.innerHTML=`<p><a href="#rezepte">‹ Rezepte</a></p>${frame(picture(r),r.name)}<h1>${esc(r.name)}</h1><p class="muted">${esc(r.category)}</p><p>${esc(r.description)}</p>
+ el.innerHTML=`<p><a href="#rezepte">‹ Rezepte</a></p><button type="button" class="photo" id="photo" aria-label="Bild ändern" aria-expanded="false">${frame(picture(r),r.name)}<span class="badge">📷 Bild</span></button>
+ <div id="sheet" class="sheet" hidden><button id="choose">${picture(r)?'Bild ändern':'Bild hinzufügen'}</button>${r.image||(r.preview&&custom[id])?'<button id="nopic">Eigenes Bild entfernen</button>':''}<button id="cancel" class="chip">Abbrechen</button></div>
+ <input type="file" accept="image/*" id="pic" hidden><h1>${esc(r.name)}</h1><p class="muted">${esc(r.category)}</p><p>${esc(r.description)}</p>
  <p>${r.preview?'<button id="take">In meine Rezepte übernehmen</button>':`<a class="btn" href="${link('entry',new Date().toLocaleDateString('sv'),cat,'new:'+r.id)}">Ins Tagebuch</a> <button id="fav">${r.favorite?'★ Favorit':'☆ Als Favorit'}</button> <a class="btn" href="${link('redit',r.id)}">Bearbeiten</a>`}</p>
- <p><label class="chip filebtn">Bild ändern<input type="file" accept="image/*" id="pic"></label> ${r.image||(r.preview&&custom[id])?'<button class="chip" id="nopic">Eigenes Bild entfernen</button>':''}</p><p id="err" role="alert"></p>
+ <p id="err" role="alert"></p>
  <h2>Zutaten</h2><label class="row"><span>Für Portionen</span><input id="n" inputmode="decimal" value="${r.portions}"></label><div id="ing"></div>
  ${r.steps?`<h2>Zubereitung</h2><ol>${r.steps.split('\n').filter(s=>s.trim()).map(s=>`<li>${esc(s)}</li>`).join('')}</ol>`:''}
  <h2>Nährwerte pro Portion</h2>${nutrientRows(perPortion(r))}<p class="muted">≥ bedeutet: Bei mindestens einer Zutat fehlt die Angabe.</p>${r.preview?'':'<p><button id="del">Rezept löschen</button></p>'}`;
@@ -74,6 +76,9 @@ async function detail(el,id){
    detail(el,id);
   }catch(x){el.querySelector('#err').textContent=x.name==='QuotaExceededError'?'Nicht genug Speicherplatz.':'Speichern fehlgeschlagen: '+x.message}
  };
+ const photo=el.querySelector('#photo'),sheet=el.querySelector('#sheet'),toggle=open=>{sheet.hidden=!open;photo.setAttribute('aria-expanded',open)};
+ photo.onclick=()=>toggle(sheet.hidden);el.querySelector('#cancel').onclick=()=>toggle(false);
+ el.querySelector('#choose').onclick=()=>{toggle(false);el.querySelector('#pic').click()};
  el.querySelector('#pic').onchange=async e=>{const file=e.target.files[0];if(!file)return;try{await setImage(await shrink(file))}catch(x){el.querySelector('#err').textContent=x.message}};
  if(el.querySelector('#nopic'))el.querySelector('#nopic').onclick=()=>setImage(undefined);
  clean(el);
