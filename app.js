@@ -1,4 +1,4 @@
-const VERSION='0.1';
+const VERSION='0.1.1';
 const $=id=>document.getElementById(id);
 const icons={
  home:'M3 11l9-7 9 7v9h-6v-6H9v6H3z',
@@ -12,7 +12,7 @@ const pages={
  uebersicht:['Übersicht','home'],tagebuch:['Tagebuch','diary'],lebensmittel:['Lebensmittel','food'],
  rezepte:['Rezepte','recipe'],verlauf:['Verlauf','history','wide'],einstellungen:['Einstellungen','settings','wide'],
  mehr:['Mehr','more','narrow']};
-$('nav').innerHTML=Object.entries(pages).map(([k,[t,i,c='']])=>`<a href="#${k}" class="${c}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${icons[i]}"/></svg>${t}</a>`).join('');
+$('nav').innerHTML=Object.entries(pages).map(([k,[t,i,c='']])=>`<a href="#${k}" class="${c}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${icons[i]}"/></svg><span>${t}</span></a>`).join('');
 
 const empty=t=>`<p class="muted">${t}</p>`;
 const views={
@@ -44,7 +44,7 @@ addEventListener('hashchange',render);
 matchMedia('(max-width:699px)').addEventListener('change',render);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)render()});
 render();
-navigator.storage?.persist?.();
+navigator.storage?.persist?.().then(diagnose);
 
 if('serviceWorker' in navigator){
  let waiting=null,asked=false;
