@@ -1,5 +1,5 @@
-const CACHE='ernaehrung-0.5';
-const FILES=['./','index.html','app.css','app.js','db.js','units.js','nutrition.js','backup.js','foods.js','bls.json','off.js','diary.js','scanner.js','online.js','zxing-reader.js','zxing_reader.wasm','manifest.webmanifest','icon-180.png','icon-192.png','icon-512.png'];
+const CACHE='ernaehrung-0.7';
+const FILES=['./','index.html','app.css','app.js','db.js','units.js','nutrition.js','backup.js','foods.js','bls.json','off.js','diary.js','goals.js','trends.js','scanner.js','online.js','zxing-reader.js','zxing_reader.wasm','manifest.webmanifest','icon-180.png','icon-192.png','icon-512.png'];
 self.addEventListener('install',e=>e.waitUntil(caches.open(CACHE).then(c=>c.addAll(FILES.map(f=>new Request(f,{cache:'reload'}))))));
 self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(n=>n.startsWith('ernaehrung-')&&n!==CACHE).map(n=>caches.delete(n)))).then(()=>clients.claim())));
 self.addEventListener('message',e=>{if(e.data==='update')skipWaiting()});

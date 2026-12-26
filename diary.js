@@ -1,4 +1,5 @@
 import * as db from './db.js';
+import {goalFrom} from './goals.js';
 import {load,find,all,search,esc,fmt,nutrientRows} from './foods.js';
 import {scale,sum} from './nutrition.js';
 import {UNITS,toBase} from './units.js';
@@ -12,7 +13,8 @@ let undo=null;
 const calc=i=>scale(i.snap,i.amount,i.unit);
 const kcal=t=>t?.kcal?(t.kcal.estimated?'≈ ':'')+fmt(t.kcal.value)+' kcal':'– kcal';
 const meals=async date=>(await db.readAll()).meals.filter(m=>m.date===date&&m.items.length);
-const names=list=>[...BASE,...list.map(m=>m.category).filter(c=>!BASE.includes(c))];
+const config=async()=>(await db.readAll()).settings.find(s=>s.id==='meals')?.list??BASE;
+const names=async list=>{const c=await config();return[...c,...list.map(m=>m.category).filter(x=>!c.includes(x))]};
 
 async function change(date,category,fn){
  const id=date+'|'+category,now=new Date().toISOString();
@@ -28,25 +30,63 @@ function totals(items,open){
 }
 const itemRow=(date,cat,i)=>`<a class="row" href="${link('entry',date,cat,i.id)}"><span>${esc(i.nameSnapshot)} <span class="muted">${fmt(i.amount)} ${UNITS[i.unit]}</span></span><span>${kcal(calc(i))}</span></a>`;
 
+function summary(items,goal){
+ const t=sum(items.map(calc)),eat=Math.round(t.kcal?.value??0),g=goal?.show?goal:null,rest=g?g.kcal-eat:0;
+ const macro=(k,n)=>`<div><span>${n}</span>${g?`<progress max="${Math.round(g[k])}" value="${t[k]?.value??0}" aria-label="${n}"></progress>`:''}<small>${fmt(Math.round(t[k]?.value??0))}${g?' / '+Math.round(g[k]):''} g</small></div>`;
+ return`<section class="card"><div class="sum"><div><b>${fmt(eat)}</b><small>gegessen</small></div>
+ <div class="ring" style="--p:${g?Math.min(100,eat/g.kcal*100):0}"><div><b>${g?fmt(Math.abs(rest)):fmt(eat)}</b><small>${!g?'kcal':rest<0?'kcal über Ziel':'kcal übrig'}</small></div></div>
+ <div>${g?`<b>${fmt(g.kcal)}</b><small>Ziel</small>`:'<a href="#ziel">Ziel festlegen</a>'}</div></div><div class="macros">${macro('carbs','Kohlenhydrate')}${macro('protein','Protein')}${macro('fat','Fett')}</div></section>`;
+}
 async function day(el,date){
- const list=await meals(date),data=await db.readAll(),note=data.dayNotes.find(n=>n.id===date)?.text??'';
- const items=list.flatMap(m=>m.items);
- el.innerHTML=`<h1>Tagebuch</h1><p class="daynav"><a class="btn" href="${link('tagebuch',shift(date,-1))}" aria-label="Vorheriger Tag">‹</a> <input type="date" id="date" value="${date}"> <a class="btn" href="${link('tagebuch',shift(date,1))}" aria-label="Nächster Tag">›</a></p><p class="muted">${nice(date)}</p>
+ const list=await meals(date),entry=(await db.readAll()).dayNotes.find(n=>n.id===date)??{id:date};
+ const items=list.flatMap(m=>m.items),goal=goalFrom(await db.readAll());
+ el.innerHTML=`<div class="row"><h1>Tagebuch</h1><a class="btn" href="${link('meals',date)}" aria-label="Mahlzeiten bearbeiten">✎</a></div><p class="daynav"><a class="btn" href="${link('tagebuch',shift(date,-1))}" aria-label="Vorheriger Tag">‹</a> <input type="date" id="date" value="${date}"> <a class="btn" href="${link('tagebuch',shift(date,1))}" aria-label="Nächster Tag">›</a></p><p class="muted">${nice(date)}</p>
  ${undo?'<p role="status">Eintrag gelöscht. <button id="undo">Rückgängig</button></p>':''}
- ${items.length?totals(items):''}
- ${names(list).map(c=>{const m=list.find(m=>m.category===c);return`<div class="row"><h2>${esc(c)}</h2><a class="btn" href="${link('add',date,c)}" aria-label="Zu ${esc(c)} hinzufügen">+</a></div>${m?m.items.map(i=>itemRow(date,c,i)).join('')+`<details><summary>${kcal(sum(m.items.map(calc)))}, Mahlzeit kopieren</summary><form data-c="${esc(c)}"><input type="date" value="${today()}" required> <button>Dorthin kopieren</button></form></details>`:''}`}).join('')}
- <form id="own"><h2>Eigene Mahlzeit</h2><input name="n" maxlength="40" placeholder="z. B. Zweites Frühstück" required> <button>Anlegen</button></form>
- <h2><label for="note">Tagesnotiz</label></h2><textarea id="note" rows="3">${esc(note)}</textarea><p id="status" role="status"></p>`;
+ ${summary(items,goal)}${items.length?`<details><summary>Alle Nährwerte</summary>${totals(items)}</details>`:''}
+ ${(await names(list)).map(c=>{const m=list.find(m=>m.category===c);return`<section class="card"><div class="row"><h2>${esc(c)} <span class="muted">${m?kcal(sum(m.items.map(calc))):''}</span></h2><a class="btn" href="${link('add',date,c)}" aria-label="Zu ${esc(c)} hinzufügen">+</a></div>${m?m.items.map(i=>itemRow(date,c,i)).join(''):''}</section>`}).join('')}
+ <div class="row"><span>Wasser <span class="muted" id="water">${fmt(entry.water??0)} ml</span></span><span><button data-w="-250" aria-label="250 ml Wasser abziehen">−</button> <button data-w="250">+250 ml</button></span></div>
+ <label class="row"><span>Gewicht in kg</span><input id="weight" inputmode="decimal" value="${String(entry.weight??'').replace('.',',')}"></label>
+ <h2><label for="note">Tagesnotiz</label></h2><textarea id="note" rows="1">${esc(entry.text??'')}</textarea><p id="status" role="status"></p>`;
  const q=s=>el.querySelector(s);
  q('#date').onchange=e=>{if(e.target.value)location.hash=link('tagebuch',e.target.value)};
  if(q('#undo'))q('#undo').onclick=async()=>{const u=undo;undo=null;await change(u.date,u.cat,l=>[...l,u.item]);day(el,date)};
- el.querySelectorAll('form[data-c]').forEach(f=>f.onsubmit=async e=>{
-  e.preventDefault();const to=f.querySelector('input').value,src=list.find(m=>m.category===f.dataset.c);
-  await change(to,src.category,l=>[...l,...src.items.map(i=>({...i,id:crypto.randomUUID(),createdAt:new Date().toISOString()}))]);
-  if(to===date)day(el,date);else location.hash=link('tagebuch',to);
+ const save=async patch=>{try{Object.assign(entry,patch);await db.put('dayNotes',{...entry});return true}catch(x){q('#status').textContent='Speichern fehlgeschlagen: '+x.message}};
+ el.querySelectorAll('[data-w]').forEach(b=>b.onclick=async()=>{if(await save({water:Math.max(0,(entry.water??0)+Number(b.dataset.w))}))q('#water').textContent=fmt(entry.water)+' ml'});
+ q('#weight').onchange=async e=>{const t=e.target.value.trim(),v=Number(t.replace(',','.'));if(t&&!(v>=20&&v<=400)){q('#status').textContent='Bitte ein Gewicht zwischen 20 und 400 kg eingeben.';return}if(await save({weight:t?v:undefined}))q('#status').textContent='Gewicht gespeichert.'};
+ const note=q('#note'),grow=()=>{note.style.height='auto';note.style.height=note.scrollHeight+2+'px'};
+ grow();note.oninput=()=>{grow();save({text:note.value})};
+}
+async function manage(el,date){
+ const list=await config(),today_=await meals(date);
+ el.innerHTML=`<p><a href="${link('tagebuch',date)}">‹ Fertig</a></p><h1>Mahlzeiten</h1><p class="muted">Gilt für alle Tage. Beim Entfernen bleiben vorhandene Einträge erhalten.</p>
+ ${list.map((c,i)=>`<div class="row"><input data-i="${i}" value="${esc(c)}" maxlength="40" aria-label="Name"> <button data-x="${i}">Entfernen</button></div>`).join('')}
+ <form id="new"><p><input name="n" maxlength="40" placeholder="Neue Mahlzeit" required> <button>Hinzufügen</button></p></form><p id="err" role="alert"></p>
+ ${today_.length?`<h2>Kopieren</h2><p class="muted">Vom ${nice(date)} auf:</p><input type="date" id="to" value="${today()}">${today_.map(m=>`<div class="row"><span>${esc(m.category)}</span><button data-copy="${esc(m.category)}">Kopieren</button></div>`).join('')}`:''}`;
+ const err=t=>el.querySelector('#err').textContent=t;
+ const store=l=>db.put('settings',{id:'meals',list:l});
+ const guard=fn=>async e=>{e?.preventDefault?.();try{await fn(e)}catch(x){err('Speichern fehlgeschlagen: '+x.message)}};
+ el.querySelectorAll('[data-i]').forEach(inp=>inp.onchange=guard(async()=>{
+  const old=list[inp.dataset.i],name=inp.value.trim();
+  if(!name||list.includes(name)){inp.value=old;err('Name ist leer oder schon vergeben.');return}
+  // Umbenennen gilt auch für frühere Tage; der Inhalt der Einträge bleibt gleich.
+  for(const m of (await db.readAll()).meals.filter(m=>m.category===old)){await change(m.date,name,l=>[...l,...m.items]);await db.remove('meals',m.id)}
+  await store(list.map(c=>c===old?name:c));manage(el,date);
+ }));
+ el.querySelectorAll('[data-x]').forEach(b=>b.onclick=guard(async()=>{
+  if(list.length===1)return err('Mindestens eine Mahlzeit muss bleiben.');
+  await store(list.filter((_,i)=>i!=b.dataset.x));manage(el,date);
+ }));
+ el.querySelector('#new').onsubmit=guard(async e=>{
+  const n=e.target.n.value.trim();if(!n||list.includes(n))return err('Name ist leer oder schon vergeben.');
+  await store([...list,n]);manage(el,date);
  });
- q('#own').onsubmit=e=>{e.preventDefault();const n=e.target.n.value.trim();if(n)location.hash=link('add',date,n)};
- q('#note').onchange=async e=>{try{await db.put('dayNotes',{id:date,text:e.target.value});q('#status').textContent='Notiz gespeichert.'}catch(x){q('#status').textContent='Speichern fehlgeschlagen: '+x.message}};
+ el.querySelectorAll('[data-copy]').forEach(b=>b.onclick=guard(async()=>{
+  const to=el.querySelector('#to').value,src=today_.find(m=>m.category===b.dataset.copy);
+  if(!to)return err('Bitte ein Datum wählen.');
+  b.disabled=true;
+  await change(to,src.category,l=>[...l,...src.items.map(i=>({...i,id:crypto.randomUUID(),createdAt:new Date().toISOString()}))]);
+  b.textContent='Kopiert';
+ }));
 }
 async function recent(){
  const items=(await db.readAll()).meals.flatMap(m=>m.items).sort((a,b)=>b.createdAt.localeCompare(a.createdAt));
@@ -79,7 +119,8 @@ async function entry(el,date,cat,ref){
   item=(await meals(date)).find(m=>m.category===cat)?.items.find(i=>i.id===ref);
   if(!item){location.replace(link('tagebuch',date));return}
  }
- const cats=names(await meals(date));if(!cats.includes(cat))cats.push(cat);
+ const cats=await names(await meals(date));
+ if(!cats.includes(cat)){if(isNew)cat=cats[0];else cats.push(cat)}
  const units=Object.keys(UNITS).filter(u=>toBase(1,u,item.snap)!==null);
  el.innerHTML=`<p><a href="${link('tagebuch',date)}">‹ Tagebuch</a></p><h1>${esc(item.nameSnapshot)}</h1><form>
  <label class="row"><span>Menge</span><input name="amount" inputmode="decimal" value="${String(item.amount).replace('.',',')}"></label>
@@ -106,17 +147,7 @@ async function entry(el,date,cat,ref){
  };
  if(!isNew)el.querySelector('#del').onclick=async()=>{try{await change(date,cat,l=>l.filter(i=>i.id!==item.id));undo={date,cat,item};location.replace(link('tagebuch',date))}catch(e){fail(e)}};
 }
-async function overview(el){
- const list=await meals(today()),items=list.flatMap(m=>m.items),{fav,own}=await load();
- const favs=(await all()).filter(f=>fav.has(f.id)),used=(await recent()).slice(0,5);
- const week=await Promise.all([1,2,3].map(async n=>{const d=shift(today(),-n);return[d,(await meals(d)).flatMap(m=>m.items)]}));
- el.innerHTML=`<h1>Heute</h1><p class="muted">${nice(today())}</p>${items.length?totals(items):''}
- ${names(list).map(c=>`<a class="row" href="${link('add',today(),c)}"><span>${esc(c)} <span class="muted">${esc(list.find(m=>m.category===c)?.items.map(i=>i.nameSnapshot).join(', ')??'noch leer')}</span></span><span>+</span></a>`).join('')}
- ${used.length?'<h2>Zuletzt verwendet</h2>'+used.map(i=>`<a class="row" href="${link('entry',today(),target?.cat??'Snacks','new:'+i.foodId)}"><span>${esc(i.nameSnapshot)}</span><span>+</span></a>`).join(''):''}
- ${favs.length?'<h2>Favoriten</h2>'+favs.map(f=>`<a class="row" href="${link('food',f.id)}">${esc(f.name)}</a>`).join(''):''}
- <h2>Letzte Tage</h2>${week.map(([d,i])=>`<a class="row" href="${link('tagebuch',d)}"><span>${nice(d)}</span><span class="muted">${i.length?kcal(sum(i.map(calc))):'nichts eingetragen'}</span></a>`).join('')}`;
-}
 export function show(el,page,a,b,c){
- const run=page==='add'?pick(el,a,b):page==='entry'?entry(el,a,b,c):page==='tagebuch'?day(el,/^\d{4}-\d\d-\d\d$/.test(a)?a:today()):overview(el);
+ const run=page==='add'?pick(el,a,b):page==='entry'?entry(el,a,b,c):page==='meals'?manage(el,a):day(el,/^\d{4}-\d\d-\d\d$/.test(a)?a:today());
  run.catch(e=>el.innerHTML=`<p>Fehler: ${esc(e.message)}. Bitte die App neu öffnen.</p>`);
 }

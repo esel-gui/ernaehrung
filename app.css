@@ -40,3 +40,14 @@ summary{padding:14px 0;cursor:pointer}
 .cam video{display:block;width:100%}
 .cam div{position:absolute;inset:30% 10%;border:3px solid #fff;border-radius:10px}
 textarea{font:inherit;width:100%;color:inherit;background:var(--side);border:1px solid var(--line);border-radius:10px;padding:10px}.daynav{display:flex;gap:8px;align-items:center}.row h2{margin:8px 0 0}.row{align-items:center}
+.card{background:var(--side);border-radius:18px;padding:6px 16px 14px;margin:14px 0}
+.card .row:last-child{border-bottom:0}
+.sum{display:flex;justify-content:space-between;align-items:center;text-align:center;padding-top:10px;gap:8px}
+.sum>div{flex:1}
+.sum b{display:block;font-size:1.3rem}
+.sum small,.macros small{display:block;color:var(--muted);font-size:12px}
+.sum .ring{flex:0 0 140px;height:140px;border-radius:50%;background:conic-gradient(var(--accent) calc(var(--p)*1%),var(--line) 0);display:grid;place-items:center}
+.ring>div{width:118px;height:118px;border-radius:50%;background:var(--side);display:grid;place-content:center}
+.macros{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;text-align:center;font-size:12px;margin-top:12px}
+progress{width:100%;height:6px;accent-color:var(--accent)}
+.chart{width:100%;height:auto;overflow:visible}
