@@ -1,4 +1,6 @@
-const VERSION='0.1.1';
+import * as db from './db.js';
+import * as backup from './backup.js';
+const VERSION='0.2';
 const $=id=>document.getElementById(id);
 const icons={
  home:'M3 11l9-7 9 7v9h-6v-6H9v6H3z',
@@ -22,7 +24,10 @@ const views={
  rezepte:()=>empty('Rezepte folgen in Phase 6.'),
  verlauf:()=>empty('Der Verlauf folgt in Phase 7.'),
  mehr:()=>'<a class="row" href="#verlauf">Verlauf</a><a class="row" href="#einstellungen">Einstellungen</a>',
- einstellungen:()=>'<h2>Diagnose</h2>'+[['Version',VERSION],['Start','d-start'],['Offline bereit','d-sw'],['Speicher dauerhaft','d-store']].map(([a,b])=>`<div class="row"><span>${a}</span><span ${b.startsWith('d-')?`id="${b}">prüfe …`:'>'+b}</span></div>`).join('')
+ einstellungen:()=>`<h2>Datensicherung</h2><p class="muted" id="counts">prüfe …</p>
+ <p><button id="export">Backup exportieren</button> <button id="import">Backup importieren</button></p>
+ <input type="file" id="file" accept=".json,application/json" hidden><div id="msg" role="status"></div>
+ <h2>Test</h2><p><button id="add">Testeintrag anlegen</button> <button id="del">Testeinträge löschen</button></p>`+'<h2>Diagnose</h2>'+[['Version',VERSION],['Start','d-start'],['Offline bereit','d-sw'],['Speicher dauerhaft','d-store']].map(([a,b])=>`<div class="row"><span>${a}</span><span ${b.startsWith('d-')?`id="${b}">prüfe …`:'>'+b}</span></div>`).join('')
 };
 async function diagnose(){
  const set=(id,t)=>{if($(id))$(id).textContent=t};
@@ -38,11 +43,45 @@ function render(){
  const tab=['verlauf','einstellungen'].includes(key)&&matchMedia('(max-width:699px)').matches?'mehr':key;
  document.querySelectorAll('nav a').forEach(a=>a.hash==='#'+tab?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current'));
  scrollTo(0,0);
- if(key==='einstellungen')diagnose();
+ if(key==='einstellungen'){diagnose();setup()}
 }
 addEventListener('hashchange',render);
 matchMedia('(max-width:699px)').addEventListener('change',render);
-document.addEventListener('visibilitychange',()=>{if(!document.hidden)render()});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&location.hash!=='#einstellungen')render()});
+function setup(){
+ const say=t=>{if($('msg'))$('msg').textContent=t};
+ const guard=fn=>async e=>{try{await fn(e)}catch(x){say(x.name==='QuotaExceededError'?'Nicht genug Speicherplatz. Bitte Platz schaffen und erneut versuchen.':'Fehler: '+x.message)}};
+ const counts=async()=>{const d=await db.readAll();if($('counts'))$('counts').textContent=`Gespeichert: ${d.foods.length} Lebensmittel, ${d.recipes.length} Rezepte, ${d.meals.length} Mahlzeiten`};
+ guard(counts)();
+ $('add').onclick=guard(async()=>{
+  await db.put('foods',{id:'test-'+crypto.randomUUID(),name:'Testeintrag',referenceAmount:100,referenceUnit:'g',nutrients:{kcal:{value:100}},source:'test',lastUpdated:new Date().toISOString()});
+  await counts();say('Testeintrag gespeichert.');
+ });
+ $('del').onclick=guard(async()=>{
+  for(const f of (await db.readAll()).foods)if(f.source==='test')await db.remove('foods',f.id);
+  await counts();say('Testeinträge gelöscht.');
+ });
+ $('export').onclick=guard(async()=>{
+  const name=`ernaehrung-backup-${new Date().toLocaleDateString('sv')}.json`;
+  const file=new File([JSON.stringify(backup.create(await db.readAll(),VERSION))],name,{type:'application/json'});
+  if(navigator.maxTouchPoints>0&&navigator.canShare?.({files:[file]})){
+   try{await navigator.share({files:[file]});say('Backup übergeben.')}
+   catch(x){if(x.name==='AbortError')say('Export abgebrochen.');else throw x}
+  }else{
+   const a=document.createElement('a');a.href=URL.createObjectURL(file);a.download=name;a.click();
+   setTimeout(()=>URL.revokeObjectURL(a.href),10000);say('Download gestartet.');
+  }
+ });
+ $('import').onclick=()=>$('file').click();
+ $('file').onchange=guard(async e=>{
+  const f=e.target.files[0];e.target.value='';if(!f)return;
+  const b=backup.parse(await f.text());
+  $('msg').innerHTML='<p></p><button id="yes">Alles ersetzen</button> <button id="no">Abbrechen</button>';
+  $('msg').firstChild.textContent=`Backup vom ${new Date(b.exportedAt).toLocaleString('de-DE')} mit ${b.data.foods.length} Lebensmitteln. Der jetzige Datenbestand wird vollständig ersetzt.`;
+  $('no').onclick=()=>say('Import abgebrochen.');
+  $('yes').onclick=guard(async()=>{await db.replaceAll(b.data);await counts();say('Import abgeschlossen.')});
+ });
+}
 render();
 navigator.storage?.persist?.().then(diagnose);
 
