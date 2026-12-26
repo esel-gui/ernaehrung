@@ -15,6 +15,10 @@ export function asFood(r){
  return{id:r.id,name:r.name,brand:'Rezept',source:'recipe',referenceUnit:unit,referenceAmount:w||r.portions,units:{portion:{amount:w?w/r.portions:1,base:unit}},nutrients};
 }
 const perPortion=r=>scale(asFood(r),1,'portion')??{};
+const picture=r=>r.image||(r.suggestionId?r.suggestionId+'.jpg':'');
+const macros=n=>n.kcal?`<b class="kcal">${fmt(n.kcal.value)} kcal</b><span class="macroline">${[['carbs','KH'],['protein','Protein'],['fat','Fett']].map(([k,t])=>`<span><small>${t}</small>${n[k]?(n[k].partial?'≥ ':'')+fmt(n[k].value)+' g':'–'}</span>`).join('')}</span>`:'';
+const frame=(src,title)=>`<span class="ph">${src?`<img src="${esc(src)}" alt="${esc(title)}" loading="lazy">`:''}</span>`;
+const clean=el=>el.querySelectorAll('.ph img').forEach(i=>i.onerror=()=>i.remove());
 const get=async id=>(await db.readAll()).recipes.find(r=>r.id===id);
 let query='',onlyFav=false,diet='Alles';
 async function adopt([sid,type,name,portions,items,steps]){
@@ -30,10 +34,13 @@ async function adopt([sid,type,name,portions,items,steps]){
 async function list(el){
  const {recipes}=await db.readAll();
  el.innerHTML=`<h1>Rezepte</h1><p><a class="btn" href="${link('redit','new')}">Rezept erstellen</a></p><input type="search" id="q" placeholder="Rezepte oder Kategorie suchen" aria-label="Rezepte suchen"><p><button class="chip" id="fav" aria-pressed="${onlyFav}">★ Favoriten</button></p><div id="hits"></div><h2>Vorschläge</h2><p>${['Alles','Vegetarisch','Vegan'].map(d=>`<button class="chip" data-d="${d}" aria-pressed="${d===diet}">${d==='Alles'?'Alle':d}</button>`).join(' ')}</p><div id="sugg"></div><p id="err" role="alert"></p>`;
+ const byId=new Map((await all()).map(f=>[f.id,f]));
  const sugg=()=>{
   // "Alle" zeigt alles; Vegetarisch schließt vegane Rezepte ein.
   const l=SUGGESTIONS.filter(s=>diet==='Alles'||s[1]==='Vegan'||s[1]===diet);
-  el.querySelector('#sugg').innerHTML=l.map(s=>`<div class="row"><span>${esc(s[2])} <span class="muted">${s[1]==='Alles'?'mit Fleisch oder Fisch':s[1]}, ${s[3]} Portionen</span></span><button data-s="${s[0]}">Übernehmen</button></div>`).join('');
+  el.querySelector('#sugg').innerHTML=l.map(s=>{const p=byId.size?perPortion({id:s[0],name:s[2],portions:s[3],ingredients:s[4].flatMap(([c,a])=>{const f=byId.get('bls-'+c);return f?[{amount:a,unit:'g',snap:f}]:[]})}):{};
+   return`<div class="card recipe">${frame(s[0]+'.jpg',s[2])}<b>${esc(s[2])}</b><span class="muted">${s[1]==='Alles'?'mit Fleisch oder Fisch':s[1]}, pro Portion</span>${macros(p)}<button data-s="${s[0]}">Übernehmen</button></div>`}).join('');
+  clean(el.querySelector('#sugg'));
   el.querySelectorAll('[data-s]').forEach(b=>b.onclick=async()=>{b.disabled=true;try{location.hash=link('recipe',await adopt(SUGGESTIONS.find(s=>s[0]===b.dataset.s)))}catch(x){b.disabled=false;el.querySelector('#err').textContent=x.message}});
  };
  el.querySelectorAll('[data-d]').forEach(b=>b.onclick=()=>{diet=b.dataset.d;el.querySelectorAll('[data-d]').forEach(x=>x.setAttribute('aria-pressed',x===b));sugg()});sugg();
@@ -41,18 +48,20 @@ async function list(el){
  const show=()=>{
   query=q.value;
   const t=query.trim().toLowerCase(),l=recipes.filter(r=>(!onlyFav||r.favorite)&&(r.name+' '+r.category).toLowerCase().includes(t));
-  hits.innerHTML=l.map(r=>`<a class="card recipe" href="${link('recipe',r.id)}">${r.image?`<img src="${esc(r.image)}" alt="">`:''}<b>${r.favorite?'★ ':''}${esc(r.name)}</b><span class="muted">${esc(r.category)} ${perPortion(r).kcal?fmt(perPortion(r).kcal.value)+' kcal pro Portion':''}</span></a>`).join('')||'<p class="muted">Keine Rezepte.</p>';
+  hits.innerHTML=l.map(r=>`<a class="card recipe" href="${link('recipe',r.id)}">${frame(picture(r),r.name)}<b>${r.favorite?'★ ':''}${esc(r.name)}</b><span class="muted">${esc(r.category)}, pro Portion</span>${macros(perPortion(r))}</a>`).join('')||'<p class="muted">Keine Rezepte.</p>';
+  clean(hits);
  };
  q.oninput=show;el.querySelector('#fav').onclick=e=>{onlyFav=!onlyFav;e.target.setAttribute('aria-pressed',onlyFav);show()};show();
 }
 async function detail(el,id){
  const r=await get(id);if(!r){el.innerHTML='<p>Rezept nicht gefunden.</p>';return}
  const h=new Date().getHours(),cat=h<11?'Frühstück':h<15?'Mittagessen':h<21?'Abendessen':'Snacks';
- el.innerHTML=`<p><a href="#rezepte">‹ Rezepte</a></p>${r.image?`<img class="hero" src="${esc(r.image)}" alt="">`:''}<h1>${esc(r.name)}</h1><p class="muted">${esc(r.category)}</p><p>${esc(r.description)}</p>
+ el.innerHTML=`<p><a href="#rezepte">‹ Rezepte</a></p>${frame(picture(r),r.name)}<h1>${esc(r.name)}</h1><p class="muted">${esc(r.category)}</p><p>${esc(r.description)}</p>
  <p><a class="btn" href="${link('entry',new Date().toLocaleDateString('sv'),cat,'new:'+r.id)}">Ins Tagebuch</a> <button id="fav">${r.favorite?'★ Favorit':'☆ Als Favorit'}</button> <a class="btn" href="${link('redit',r.id)}">Bearbeiten</a></p>
  <h2>Zutaten</h2><label class="row"><span>Für Portionen</span><input id="n" inputmode="decimal" value="${r.portions}"></label><div id="ing"></div>
  ${r.steps?`<h2>Zubereitung</h2><ol>${r.steps.split('\n').filter(s=>s.trim()).map(s=>`<li>${esc(s)}</li>`).join('')}</ol>`:''}
  <h2>Nährwerte pro Portion</h2>${nutrientRows(perPortion(r))}<p class="muted">≥ bedeutet: Bei mindestens einer Zutat fehlt die Angabe.</p><p><button id="del">Rezept löschen</button></p>`;
+ clean(el);
  const n=el.querySelector('#n'),ing=()=>{const f=Number(n.value.replace(',','.'))/r.portions;el.querySelector('#ing').innerHTML=r.ingredients.map(i=>`<div class="row"><span>${esc(i.name)}</span><span>${f>0?fmt(i.amount*f):'–'} ${UNITS[i.unit]}</span></div>`).join('')};
  n.oninput=ing;ing();
  el.querySelector('#fav').onclick=async()=>{await db.put('recipes',{...r,favorite:!r.favorite});detail(el,id)};
