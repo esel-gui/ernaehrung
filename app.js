@@ -1,0 +1,58 @@
+const VERSION='0.1';
+const $=id=>document.getElementById(id);
+const icons={
+ home:'M3 11l9-7 9 7v9h-6v-6H9v6H3z',
+ diary:'M4 5h16v15H4zM4 10h16M8 3v4M16 3v4',
+ food:'M12 8c-4-3-8 0-7 5s4 9 7 6c3 3 6-1 7-6s-3-8-7-5zM12 8c0-3 1-4 3-5',
+ recipe:'M5 4h14v16H7a2 2 0 01-2-2zM9 8h6M9 12h6',
+ history:'M4 20V10M10 20V4M16 20v-7M2 20h20',
+ settings:'M4 7h10M18 7h2M4 17h2M10 17h10M16 5v4M8 15v4',
+ more:'M5 12h.01M12 12h.01M19 12h.01'};
+const pages={
+ uebersicht:['Übersicht','home'],tagebuch:['Tagebuch','diary'],lebensmittel:['Lebensmittel','food'],
+ rezepte:['Rezepte','recipe'],verlauf:['Verlauf','history','wide'],einstellungen:['Einstellungen','settings','wide'],
+ mehr:['Mehr','more','narrow']};
+$('nav').innerHTML=Object.entries(pages).map(([k,[t,i,c='']])=>`<a href="#${k}" class="${c}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${icons[i]}"/></svg>${t}</a>`).join('');
+
+const empty=t=>`<p class="muted">${t}</p>`;
+const views={
+ uebersicht:()=>['Frühstück','Mittagessen','Abendessen','Snacks'].map(m=>`<div class="row"><span>${m}</span><span class="muted">noch leer</span></div>`).join('')+'<h2>Favoriten</h2>'+empty('Favoriten erscheinen hier, sobald du Lebensmittel anlegen kannst.'),
+ tagebuch:()=>empty('Das Tagebuch folgt in Phase 5.'),
+ lebensmittel:()=>empty('Eigene Lebensmittel und die Suche folgen in Phase 3 und 4.'),
+ rezepte:()=>empty('Rezepte folgen in Phase 6.'),
+ verlauf:()=>empty('Der Verlauf folgt in Phase 7.'),
+ mehr:()=>'<a class="row" href="#verlauf">Verlauf</a><a class="row" href="#einstellungen">Einstellungen</a>',
+ einstellungen:()=>'<h2>Diagnose</h2>'+[['Version',VERSION],['Start','d-start'],['Offline bereit','d-sw'],['Speicher dauerhaft','d-store']].map(([a,b])=>`<div class="row"><span>${a}</span><span ${b.startsWith('d-')?`id="${b}">prüfe …`:'>'+b}</span></div>`).join('')
+};
+async function diagnose(){
+ const set=(id,t)=>{if($(id))$(id).textContent=t};
+ set('d-start',navigator.standalone||matchMedia('(display-mode: standalone)').matches?'Home-Bildschirm':'Browser');
+ set('d-sw',(await window.caches?.has('ernaehrung-'+VERSION))&&navigator.serviceWorker?.controller?'ja':'noch nicht');
+ const p=await navigator.storage?.persisted?.();
+ set('d-store',p===undefined?'unbekannt':p?'ja':'nein');
+}
+function render(){
+ const key=views[location.hash.slice(1)]?location.hash.slice(1):'uebersicht';
+ const date=key==='uebersicht'?`<p class="muted">${new Date().toLocaleDateString('de-DE',{weekday:'long',day:'numeric',month:'long'})}</p>`:'';
+ $('main').innerHTML=`<h1>${key==='uebersicht'?'Heute':pages[key][0]}</h1>${date}${views[key]()}`;
+ const tab=['verlauf','einstellungen'].includes(key)&&matchMedia('(max-width:699px)').matches?'mehr':key;
+ document.querySelectorAll('nav a').forEach(a=>a.hash==='#'+tab?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current'));
+ scrollTo(0,0);
+ if(key==='einstellungen')diagnose();
+}
+addEventListener('hashchange',render);
+matchMedia('(max-width:699px)').addEventListener('change',render);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)render()});
+render();
+navigator.storage?.persist?.();
+
+if('serviceWorker' in navigator){
+ let waiting=null,asked=false;
+ const offer=w=>{waiting=w;$('update').hidden=false};
+ navigator.serviceWorker.register('sw.js').then(r=>{
+  if(r.waiting)offer(r.waiting);
+  r.addEventListener('updatefound',()=>{const w=r.installing;w.addEventListener('statechange',()=>{if(w.state==='installed'&&navigator.serviceWorker.controller)offer(w)})});
+ }).catch(e=>console.error(e));
+ navigator.serviceWorker.addEventListener('controllerchange',()=>{if(asked)location.reload();else diagnose()});
+ $('reload').onclick=()=>{asked=true;waiting.postMessage('update')};
+}

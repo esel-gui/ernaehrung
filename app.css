@@ -1,0 +1,26 @@
+:root{color-scheme:light dark;--bg:#fff;--side:#f2f4f4;--text:#161a1b;--muted:#5d696b;--line:#dde3e3;--accent:#0f6e74;--on:#fff}
+@media(prefers-color-scheme:dark){:root{--bg:#000;--side:#141819;--text:#f0f3f3;--muted:#98a4a6;--line:#2a3233;--accent:#52bfc4;--on:#002628}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:17px/1.45 system-ui,sans-serif;font-variant-numeric:tabular-nums}
+main{max-width:44rem;margin:0 auto;padding:calc(env(safe-area-inset-top) + 20px) 18px calc(env(safe-area-inset-bottom) + 90px)}
+h1{font-size:2rem;margin:0 0 4px}
+h2{font-size:1.05rem;margin:28px 0 0}
+.muted{color:var(--muted)}
+.row{display:flex;justify-content:space-between;gap:12px;padding:13px 0;border-bottom:1px solid var(--line);color:inherit;text-decoration:none}
+nav{position:fixed;inset:auto 0 0;display:flex;background:var(--bg);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom);z-index:2}
+nav a{flex:1;min-width:0;display:flex;flex-direction:column;align-items:center;gap:2px;padding:8px 0;font-size:11px;color:var(--muted);text-decoration:none}
+nav a[aria-current]{color:var(--accent)}
+svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.wide{display:none}
+button{font:inherit;border:0;border-radius:10px;padding:8px 14px;background:var(--accent);color:var(--on)}
+a:focus-visible,button:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+#update{position:fixed;left:12px;right:12px;bottom:calc(env(safe-area-inset-bottom) + 70px);background:var(--side);border:1px solid var(--line);border-radius:12px;padding:12px;z-index:3}
+#update[hidden]{display:none}
+@media(min-width:700px){
+ body{padding-left:230px}
+ nav{inset:0 auto 0 0;width:230px;flex-direction:column;background:var(--side);border:0;border-right:1px solid var(--line);padding:calc(env(safe-area-inset-top) + 20px) 10px}
+ nav a{flex:none;flex-direction:row;gap:12px;font-size:16px;padding:11px 12px;border-radius:10px;color:var(--text)}
+ nav a[aria-current]{background:var(--accent);color:var(--on)}
+ nav .wide{display:flex}
+ nav .narrow{display:none}
+}
