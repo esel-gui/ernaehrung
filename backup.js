@@ -13,6 +13,8 @@ export function parse(text){
    ids.add(r.id);
    if(s==='foods'&&!(typeof r.name==='string'&&['g','ml'].includes(r.referenceUnit)&&r.referenceAmount>0&&obj(r.nutrients)&&Object.values(r.nutrients).every(n=>obj(n)&&Number.isFinite(n.value)&&n.value>=0)))
     throw new Error('Ein Lebensmittel hat ungültige Angaben.');
+   if(s==='recipes'&&!(typeof r.name==='string'&&r.portions>0&&(!r.image||/^data:image\/jpeg;base64,/.test(r.image))&&Array.isArray(r.ingredients)&&r.ingredients.every(i=>obj(i)&&i.amount>0&&obj(i.snap)&&obj(i.snap.nutrients))))
+    throw new Error('Ein Rezept hat ungültige Angaben.');
    if(s==='meals'&&!(typeof r.date==='string'&&typeof r.category==='string'&&Array.isArray(r.items)&&r.items.every(i=>obj(i)&&typeof i.nameSnapshot==='string'&&typeof i.createdAt==='string'&&i.amount>0&&obj(i.snap)&&obj(i.snap.nutrients))))
     throw new Error('Eine Mahlzeit hat ungültige Angaben.');
   }

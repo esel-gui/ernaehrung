@@ -1,4 +1,5 @@
 import * as db from './db.js';
+import {asFood} from './recipes.js';
 import {scale,withEnergy} from './nutrition.js';
 import * as online from './online.js';
 import * as diary from './diary.js';
@@ -9,7 +10,7 @@ const MORE=[['monoFat','Einfach ungesättigt'],['polyFat','Mehrfach ungesättigt
 ['calcium','Calcium','mg'],['magnesium','Magnesium','mg'],['potassium','Kalium','mg'],['iron','Eisen','mg'],['zinc','Zink','mg'],['phosphorus','Phosphor','mg'],['selenium','Selen','µg'],['iodine','Jod','µg']];
 const factor=u=>({mg:MG,'µg':UG}[u]??G);
 const SIZES=[['piece','Stück'],['portion','Portion'],['tbsp','Esslöffel'],['tsp','Teelöffel']];
-const line=s=>([k,n,u='g'])=>`<div class="row"><span>${n}</span><span>${!s[k]?'–':s[k].trace?'Spuren':(s[k].estimated?'≈ ':'')+fmt(s[k].value/factor(u))+' '+u}</span></div>`;
+const line=s=>([k,n,u='g'])=>`<div class="row"><span>${n}</span><span>${!s[k]?'–':s[k].trace?'Spuren':(s[k].partial?'≥ ':'')+(s[k].estimated?'≈ ':'')+fmt(s[k].value/factor(u))+' '+u}</span></div>`;
 export const nutrientRows=(n,open)=>{const l=line(withEnergy(n));return MAIN.map(l).join('')+`<details${open?' open':''}><summary>Weitere Nährstoffe, Vitamine, Mineralstoffe</summary>${MORE.map(l).join('')}</details>`};
 const SOURCE='Max Rubner-Institut (2025): Bundeslebensmittelschlüssel (BLS), Version 4.0, CC BY 4.0, DOI 10.25826/Data20251217-134202-0. Umgerechnet und auf ausgewählte Nährstoffe gekürzt.';
 export const esc=s=>String(s??'').replace(/[&<>"']/g,c=>`&#${c.charCodeAt(0)};`);
@@ -29,7 +30,7 @@ export async function load(){
 }
 export const row=f=>`<a class="row" href="#food/${encodeURIComponent(f.id)}"><span>${esc(f.name)}${f.brand?` <span class="muted">${esc(f.brand)}</span>`:''}</span><span class="muted">${f.source==='bls'?'BLS':'Eigenes'}</span></a>`;
 
-export const all=async()=>{const {own}=await load();return[...own.filter(f=>!f.archived),...await bls().catch(()=>[])]};
+export const all=async()=>{const {own}=await load();return[...(await db.readAll()).recipes.map(asFood),...own.filter(f=>!f.archived),...await bls().catch(()=>[])]};
 export function search(list,q){
  const words=norm(q).split(/\s+/).filter(Boolean);
  return list.map(f=>{const n=norm(f.name+' '+(f.brand??''));
@@ -58,7 +59,7 @@ async function list(el){
  el.querySelectorAll('[data-f]').forEach(b=>b.onclick=()=>{filter=b.dataset.f;el.querySelectorAll('[data-f]').forEach(x=>x.setAttribute('aria-pressed',x===b));show()});
  show();
 }
-export const find=async(id,own)=>own.find(f=>f.id===id)??(id.startsWith('bls-')?(await bls()).find(f=>f.id===id):undefined);
+export const find=async(id,own)=>id.startsWith('recipe-')?(await db.readAll()).recipes.filter(r=>r.id===id).map(asFood)[0]:own.find(f=>f.id===id)??(id.startsWith('bls-')?(await bls()).find(f=>f.id===id):undefined);
 
 async function detail(el,id){
  const {own,fav}=await load(),f=await find(id,own);

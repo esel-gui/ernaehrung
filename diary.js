@@ -1,5 +1,5 @@
 import * as db from './db.js';
-import {goalFrom} from './goals.js';
+import {goalFrom,SPORTS,burn} from './goals.js';
 import {load,find,all,search,esc,fmt,nutrientRows} from './foods.js';
 import {scale,sum} from './nutrition.js';
 import {UNITS,toBase} from './units.js';
@@ -35,15 +35,17 @@ function summary(items,goal){
  const macro=(k,n)=>`<div><span>${n}</span>${g?`<progress max="${Math.round(g[k])}" value="${t[k]?.value??0}" aria-label="${n}"></progress>`:''}<small>${fmt(Math.round(t[k]?.value??0))}${g?' / '+Math.round(g[k]):''} g</small></div>`;
  return`<section class="card"><div class="sum"><div><b>${fmt(eat)}</b><small>gegessen</small></div>
  <div class="ring" style="--p:${g?Math.min(100,eat/g.kcal*100):0}"><div><b>${g?fmt(Math.abs(rest)):fmt(eat)}</b><small>${!g?'kcal':rest<0?'kcal über Ziel':'kcal übrig'}</small></div></div>
- <div>${g?`<b>${fmt(g.kcal)}</b><small>Ziel</small>`:'<a href="#ziel">Ziel festlegen</a>'}</div></div><div class="macros">${macro('carbs','Kohlenhydrate')}${macro('protein','Protein')}${macro('fat','Fett')}</div></section>`;
+ <div>${g?`<b>${fmt(g.kcal)}</b><small>Ziel</small>`:'<a href="#ziel">Ziel festlegen</a>'}</div></div>${g?.extra?`<p class="muted">Ziel inklusive ${fmt(g.extra)} kcal aus Aktivität</p>`:''}<div class="macros">${macro('carbs','Kohlenhydrate')}${macro('protein','Protein')}${macro('fat','Fett')}</div></section>`;
 }
 async function day(el,date){
  const list=await meals(date),entry=(await db.readAll()).dayNotes.find(n=>n.id===date)??{id:date};
- const items=list.flatMap(m=>m.items),goal=goalFrom(await db.readAll());
+ const items=list.flatMap(m=>m.items),goal=goalFrom(await db.readAll(),date);
  el.innerHTML=`<div class="row"><h1>Tagebuch</h1><a class="btn" href="${link('meals',date)}" aria-label="Mahlzeiten bearbeiten">✎</a></div><p class="daynav"><a class="btn" href="${link('tagebuch',shift(date,-1))}" aria-label="Vorheriger Tag">‹</a> <input type="date" id="date" value="${date}"> <a class="btn" href="${link('tagebuch',shift(date,1))}" aria-label="Nächster Tag">›</a></p><p class="muted">${nice(date)}</p>
  ${undo?'<p role="status">Eintrag gelöscht. <button id="undo">Rückgängig</button></p>':''}
  ${summary(items,goal)}${items.length?`<details><summary>Alle Nährwerte</summary>${totals(items)}</details>`:''}
  ${(await names(list)).map(c=>{const m=list.find(m=>m.category===c);return`<section class="card"><div class="row"><h2>${esc(c)} <span class="muted">${m?kcal(sum(m.items.map(calc))):''}</span></h2><a class="btn" href="${link('add',date,c)}" aria-label="Zu ${esc(c)} hinzufügen">+</a></div>${m?m.items.map(i=>itemRow(date,c,i)).join(''):''}</section>`}).join('')}
+ <section class="card"><h2>Aktivitäten</h2>${(entry.activities??[]).map(a=>`<div class="row"><span>${esc(a.name)} <span class="muted">${a.minutes?a.minutes+' min':''}</span></span><span>${fmt(a.kcal)} kcal <button data-a="${a.id}" aria-label="${esc(a.name)} löschen">×</button></span></div>`).join('')}
+ <details><summary>+ Aktivität eintragen</summary><form id="act"><p><select name="s" aria-label="Sportart">${Object.keys(SPORTS).map(n=>`<option>${n}</option>`).join('')}<option>Sonstiges</option></select> <input name="min" inputmode="numeric" placeholder="Minuten" aria-label="Minuten"></p><p><input name="kcal" inputmode="numeric" placeholder="kcal (optional)" aria-label="Verbrannte Kalorien"> <button>Eintragen</button></p></form></details></section>
  <div class="row"><span>Wasser <span class="muted" id="water">${fmt(entry.water??0)} ml</span></span><span><button data-w="-250" aria-label="250 ml Wasser abziehen">−</button> <button data-w="250">+250 ml</button></span></div>
  <label class="row"><span>Gewicht in kg</span><input id="weight" inputmode="decimal" value="${String(entry.weight??'').replace('.',',')}"></label>
  <h2><label for="note">Tagesnotiz</label></h2><textarea id="note" rows="1">${esc(entry.text??'')}</textarea><p id="status" role="status"></p>`;
@@ -53,6 +55,14 @@ async function day(el,date){
  const save=async patch=>{try{Object.assign(entry,patch);await db.put('dayNotes',{...entry});return true}catch(x){q('#status').textContent='Speichern fehlgeschlagen: '+x.message}};
  el.querySelectorAll('[data-w]').forEach(b=>b.onclick=async()=>{if(await save({water:Math.max(0,(entry.water??0)+Number(b.dataset.w))}))q('#water').textContent=fmt(entry.water)+' ml'});
  q('#weight').onchange=async e=>{const t=e.target.value.trim(),v=Number(t.replace(',','.'));if(t&&!(v>=20&&v<=400)){q('#status').textContent='Bitte ein Gewicht zwischen 20 und 400 kg eingeben.';return}if(await save({weight:t?v:undefined}))q('#status').textContent='Gewicht gespeichert.'};
+ el.querySelectorAll('[data-a]').forEach(b=>b.onclick=async()=>{if(await save({activities:entry.activities.filter(a=>a.id!==b.dataset.a)}))day(el,date)});
+ q('#act').onsubmit=async e=>{
+  e.preventDefault();const x=e.target.elements,min=Number(x.min.value)||0,data=await db.readAll();
+  const kg=data.dayNotes.filter(n=>n.weight).sort((a,b)=>a.id.localeCompare(b.id)).at(-1)?.weight??data.settings.find(s=>s.id==='profile')?.weight;
+  const kcal=Number(x.kcal.value.replace(',','.'))||(SPORTS[x.s.value]&&kg&&min>0?burn(SPORTS[x.s.value],kg,min):0);
+  if(!(kcal>0&&kcal<=10000&&min>=0&&min<=1440)){q('#status').textContent='Bitte Minuten (mit hinterlegtem Gewicht) oder kcal angeben.';return}
+  if(await save({activities:[...(entry.activities??[]),{id:crypto.randomUUID(),name:x.s.value,minutes:min,kcal:Math.round(kcal)}]}))day(el,date);
+ };
  const note=q('#note'),grow=()=>{note.style.height='auto';note.style.height=note.scrollHeight+2+'px'};
  grow();note.oninput=()=>{grow();save({text:note.value})};
 }
@@ -114,6 +124,7 @@ async function entry(el,date,cat,ref){
   prev=(await recent()).find(i=>i.foodId===f.id);
   const snap={referenceAmount:f.referenceAmount,referenceUnit:f.referenceUnit,nutrients:f.nutrients,units:f.units,density:f.density};
   item={foodId:f.id,nameSnapshot:f.name,snap,amount:100,unit:f.referenceUnit};
+  if(f.source==='recipe'){item.amount=1;item.unit='portion'}
   if(prev&&toBase(prev.amount,prev.unit,snap)!==null){item.amount=prev.amount;item.unit=prev.unit}
  }else{
   item=(await meals(date)).find(m=>m.category===cat)?.items.find(i=>i.id===ref);

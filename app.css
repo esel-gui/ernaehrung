@@ -51,3 +51,4 @@ textarea{font:inherit;width:100%;color:inherit;background:var(--side);border:1px
 .macros{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;text-align:center;font-size:12px;margin-top:12px}
 progress{width:100%;height:6px;accent-color:var(--accent)}
 .chart{width:100%;height:auto;overflow:visible}
+.recipe{display:block;text-decoration:none;color:inherit;padding:14px}.recipe b,.recipe span{display:block}.recipe img,.hero{width:100%;height:170px;object-fit:cover;border-radius:12px}.ing{display:flex;gap:6px}.ing input{width:5em}.hit{display:block;width:100%;text-align:left;margin:6px 0}

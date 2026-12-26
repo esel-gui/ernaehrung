@@ -17,6 +17,6 @@ export function sum(items){
  const keys=new Set(items.flatMap(i=>Object.keys(i??{})));
  return Object.fromEntries([...keys].map(k=>{
   const known=items.filter(i=>i?.[k]).map(i=>i[k]);
-  return[k,{value:known.reduce((a,v)=>a+v.value,0),estimated:known.filter(v=>v.estimated).length,missing:items.length-known.length}];
+  return[k,{value:known.reduce((a,v)=>a+v.value,0),estimated:known.filter(v=>v.estimated).length,missing:items.length-known.length+known.filter(v=>v.partial).length}];
  }));
 }

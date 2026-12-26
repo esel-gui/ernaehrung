@@ -3,9 +3,10 @@ import * as backup from './backup.js';
 import * as foods from './foods.js';
 import * as goals from './goals.js';
 import * as trends from './trends.js';
+import * as recipes from './recipes.js';
 import * as diary from './diary.js';
 import * as scanner from './scanner.js';
-const VERSION='0.7';
+const VERSION='0.9';
 const $=id=>document.getElementById(id);
 const icons={
  home:'M3 11l9-7 9 7v9h-6v-6H9v6H3z',
@@ -40,14 +41,15 @@ function render(){
  scanner.stop();
  const [page,...args]=location.hash.slice(1).split('/').map(decodeURIComponent);
  const isFood=['lebensmittel','food','new','edit','scan','off'].includes(page);
+ const isRecipe=['rezepte','recipe','redit'].includes(page);
  const isDiary=['add','entry','tagebuch','meals'].includes(page);
- const key=isFood?'lebensmittel':isDiary?'tagebuch':page==='ziel'?'einstellungen':views[page]?page:'tagebuch';
- $('main').innerHTML=isFood||['tagebuch','trends'].includes(key)||page==='ziel'?'':`<h1>${pages[key][0]}</h1>${views[key]()}`;
+ const key=isRecipe?'rezepte':isFood?'lebensmittel':isDiary?'tagebuch':page==='ziel'?'einstellungen':views[page]?page:'tagebuch';
+ $('main').innerHTML=isFood||['rezepte','tagebuch','trends'].includes(key)||page==='ziel'?'':`<h1>${pages[key][0]}</h1>${views[key]()}`;
  document.querySelectorAll('nav a').forEach(a=>a.hash==='#'+key?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current'));
  scrollTo(0,0);
- if(isFood||['tagebuch','trends'].includes(key)||page==='ziel'){
+ if(isFood||['rezepte','tagebuch','trends'].includes(key)||page==='ziel'){
   const box=document.createElement('div');$('main').replaceChildren(box);
-  if(isFood)foods.show(box,page,args[0]);else if(key==='trends')trends.show(box);else if(page==='ziel')goals.form(box);else diary.show(box,page,...args);
+  if(isRecipe)recipes.show(box,page,args[0]);else if(isFood)foods.show(box,page,args[0]);else if(key==='trends')trends.show(box);else if(page==='ziel')goals.form(box);else diary.show(box,page,...args);
  }
  if(key==='einstellungen'&&page!=='ziel'){diagnose();setup()}
 }

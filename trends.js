@@ -17,15 +17,21 @@ export async function show(el){
  const totals=dates.map(d=>{const items=data.meals.filter(m=>m.date===d).flatMap(m=>m.items);return items.length?sum(items.map(i=>scale(i.snap,i.amount,i.unit))):null});
  const avg=l=>{const k=l.filter(v=>v!=null);return k.length?k.reduce((a,b)=>a+b,0)/k.length:null};
  const series=k=>totals.map(t=>t?.[k]?.value??null);
- const card=(t,v,u,c)=>`<section class="card"><h2>${t}</h2><p class="muted">${v==null?'–':'Ø '+f(v)+' '+u}</p>${c}</section>`;
  const all=data.dayNotes.filter(n=>n.weight).sort((a,b)=>a.id.localeCompare(b.id));
  // 7-Tage-Mittel aus allen vorhandenen Messungen
  const mean=dates.map(d=>{if(!notes.get(d)?.weight)return null;const from=new Date(d+'T12:00');from.setDate(from.getDate()-6);const s=from.toLocaleDateString('sv');return avg(all.filter(n=>n.id>=s&&n.id<=d).map(n=>n.weight))});
+ const day=k=>dates.map(d=>notes.get(d));
+ const M={kcal:['Kalorien','kcal',series('kcal')],protein:['Protein','g',series('protein')],carbs:['Kohlenhydrate','g',series('carbs')],fat:['Fett','g',series('fat')],fiber:['Ballaststoffe','g',series('fiber')],sugar:['Zucker','g',series('sugar')],satFat:['Gesättigte Fettsäuren','g',series('satFat')],salt:['Salz','g',series('salt')],
+  water:['Wasser','ml',day().map(n=>n?.water||null)],activity:['Aktivität','kcal',day().map(n=>n?.activities?.length?n.activities.reduce((a,x)=>a+x.kcal,0):null)],weight:['Gewicht (7-Tage-Mittel)','kg',mean]};
+ const sel=data.settings.find(s=>s.id==='trends')?.ids??['weight','kcal','protein'];
+ const value=([,u,v])=>avg(v)==null?'–':f(avg(v))+' '+u;
  el.innerHTML=`<h1>Trends</h1><p>${[7,30,90].map(n=>`<button class="chip" data-n="${n}" aria-pressed="${n===days}">${n} Tage</button>`).join(' ')}</p>
- <section class="card"><h2>Gewicht</h2><p class="muted">${all.length?'Zuletzt '+f(all.at(-1).weight)+' kg':'Trage dein Gewicht im Tagebuch ein.'}</p>${chart(mean,'Gewicht, 7-Tage-Mittel',true)}</section>
- ${card('Kalorien',avg(series('kcal')),'kcal'+(goal?.show?`, Ziel ${goal.kcal}`:''),chart(series('kcal'),'Kalorien je Tag'))}
- ${card('Protein',avg(series('protein')),'g',chart(series('protein'),'Protein je Tag'))}
- ${card('Wasser',avg(dates.map(d=>notes.get(d)?.water||null)),'ml',chart(dates.map(d=>notes.get(d)?.water||null),'Wasser je Tag'))}
- <p class="muted">Mittelwerte nur aus Tagen mit Einträgen. Fehlende Nährwertangaben können sie senken.</p>`;
+ <section class="card"><h2>Durchschnitt pro Tag</h2>${['kcal','protein','carbs','fat'].map(k=>`<div class="row"><span>${M[k][0]}</span><span>${value(M[k])}</span></div>`).join('')}<p class="muted">Nur Tage mit Einträgen.${goal?.show?` Basisziel: ${goal.kcal} kcal.`:''}</p></section>
+ <details><summary>Diagramme auswählen</summary>${Object.entries(M).map(([k,[t]])=>`<label class="row"><span>${t}</span><input type="checkbox" data-m="${k}"${sel.includes(k)?' checked':''}></label>`).join('')}</details>
+ ${sel.filter(k=>M[k]).map(k=>`<section class="card"><h2>${M[k][0]}</h2><p class="muted">Ø ${value(M[k])}</p>${chart(M[k][2],M[k][0],k==='weight')}</section>`).join('')}
+ <p class="muted">Fehlende Nährwertangaben können Mittelwerte senken.</p>`;
+ el.querySelectorAll('[data-m]').forEach(c=>c.onchange=async()=>{
+  await db.put('settings',{id:'trends',ids:[...el.querySelectorAll('[data-m]:checked')].map(x=>x.dataset.m)});await show(el);el.querySelector('details').open=true;
+ });
  el.querySelectorAll('[data-n]').forEach(b=>b.onclick=()=>{days=Number(b.dataset.n);show(el)});
 }

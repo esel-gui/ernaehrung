@@ -1,0 +1,89 @@
+import * as db from './db.js';
+import {all,search,esc,fmt,nutrientRows} from './foods.js';
+import {scale} from './nutrition.js';
+import {UNITS,toBase} from './units.js';
+const link=(...p)=>'#'+p.map(encodeURIComponent).join('/');
+// Rezept als "Lebensmittel": So funktionieren Tagebuch und Summen unverändert.
+export function asFood(r){
+ const parts=r.ingredients.map(i=>scale(i.snap,i.amount,i.unit)),nutrients={};
+ for(const k of new Set(parts.flatMap(p=>Object.keys(p??{})))){
+  const known=parts.map(p=>p?.[k]).filter(Boolean),partial=known.length<parts.length||known.some(v=>v.partial);
+  nutrients[k]={value:known.reduce((a,v)=>a+v.value,0),...(known.some(v=>v.estimated)?{estimated:true}:{}),...(partial?{partial:true}:{})};
+ }
+ const w=r.weight>0?r.weight:0,unit=w?'g':'portion';
+ return{id:r.id,name:r.name,brand:'Rezept',source:'recipe',referenceUnit:unit,referenceAmount:w||r.portions,units:{portion:{amount:w?w/r.portions:1,base:unit}},nutrients};
+}
+const perPortion=r=>scale(asFood(r),1,'portion')??{};
+const get=async id=>(await db.readAll()).recipes.find(r=>r.id===id);
+let query='',onlyFav=false;
+async function list(el){
+ const {recipes}=await db.readAll();
+ el.innerHTML=`<h1>Rezepte</h1><p><a class="btn" href="${link('redit','new')}">Rezept erstellen</a></p><input type="search" id="q" placeholder="Rezepte oder Kategorie suchen" aria-label="Rezepte suchen"><p><button class="chip" id="fav" aria-pressed="${onlyFav}">★ Favoriten</button></p><div id="hits"></div>`;
+ const q=el.querySelector('#q'),hits=el.querySelector('#hits');q.value=query;
+ const show=()=>{
+  query=q.value;
+  const t=query.trim().toLowerCase(),l=recipes.filter(r=>(!onlyFav||r.favorite)&&(r.name+' '+r.category).toLowerCase().includes(t));
+  hits.innerHTML=l.map(r=>`<a class="card recipe" href="${link('recipe',r.id)}">${r.image?`<img src="${esc(r.image)}" alt="">`:''}<b>${r.favorite?'★ ':''}${esc(r.name)}</b><span class="muted">${esc(r.category)} ${perPortion(r).kcal?fmt(perPortion(r).kcal.value)+' kcal pro Portion':''}</span></a>`).join('')||'<p class="muted">Keine Rezepte.</p>';
+ };
+ q.oninput=show;el.querySelector('#fav').onclick=e=>{onlyFav=!onlyFav;e.target.setAttribute('aria-pressed',onlyFav);show()};show();
+}
+async function detail(el,id){
+ const r=await get(id);if(!r){el.innerHTML='<p>Rezept nicht gefunden.</p>';return}
+ const h=new Date().getHours(),cat=h<11?'Frühstück':h<15?'Mittagessen':h<21?'Abendessen':'Snacks';
+ el.innerHTML=`<p><a href="#rezepte">‹ Rezepte</a></p>${r.image?`<img class="hero" src="${esc(r.image)}" alt="">`:''}<h1>${esc(r.name)}</h1><p class="muted">${esc(r.category)}</p><p>${esc(r.description)}</p>
+ <p><a class="btn" href="${link('entry',new Date().toLocaleDateString('sv'),cat,'new:'+r.id)}">Ins Tagebuch</a> <button id="fav">${r.favorite?'★ Favorit':'☆ Als Favorit'}</button> <a class="btn" href="${link('redit',r.id)}">Bearbeiten</a></p>
+ <h2>Zutaten</h2><label class="row"><span>Für Portionen</span><input id="n" inputmode="decimal" value="${r.portions}"></label><div id="ing"></div>
+ ${r.steps?`<h2>Zubereitung</h2><ol>${r.steps.split('\n').filter(s=>s.trim()).map(s=>`<li>${esc(s)}</li>`).join('')}</ol>`:''}
+ <h2>Nährwerte pro Portion</h2>${nutrientRows(perPortion(r))}<p class="muted">≥ bedeutet: Bei mindestens einer Zutat fehlt die Angabe.</p><p><button id="del">Rezept löschen</button></p>`;
+ const n=el.querySelector('#n'),ing=()=>{const f=Number(n.value.replace(',','.'))/r.portions;el.querySelector('#ing').innerHTML=r.ingredients.map(i=>`<div class="row"><span>${esc(i.name)}</span><span>${f>0?fmt(i.amount*f):'–'} ${UNITS[i.unit]}</span></div>`).join('')};
+ n.oninput=ing;ing();
+ el.querySelector('#fav').onclick=async()=>{await db.put('recipes',{...r,favorite:!r.favorite});detail(el,id)};
+ let sure=false;
+ el.querySelector('#del').onclick=async e=>{
+  if(!sure){sure=true;e.target.textContent='Wirklich löschen? Tagebucheinträge bleiben erhalten.';return}
+  await db.remove('recipes',id);location.replace('#rezepte');
+ };
+}
+const shrink=file=>new Promise((ok,no)=>{
+ const img=new Image(),url=URL.createObjectURL(file);
+ img.onload=()=>{const s=Math.min(1,800/Math.max(img.width,img.height)),c=document.createElement('canvas');c.width=img.width*s;c.height=img.height*s;c.getContext('2d').drawImage(img,0,0,c.width,c.height);URL.revokeObjectURL(url);ok(c.toDataURL('image/jpeg',.8))};
+ img.onerror=()=>no(new Error('Bild konnte nicht gelesen werden.'));img.src=url;
+});
+async function edit(el,id){
+ const old=id==='new'?null:await get(id),foods=await all().then(l=>l.filter(f=>f.source!=='recipe'));
+ const r=structuredClone(old??{name:'',description:'',category:'',portions:2,ingredients:[],steps:''});
+ const inp=(n,t,mode='text')=>`<label class="row"><span>${t}</span><input name="${n}" inputmode="${mode}" value="${esc(r[n])}"></label>`;
+ el.innerHTML=`<p><a href="${old?link('recipe',id):'#rezepte'}">‹ Abbrechen</a></p><h1>${old?'Rezept bearbeiten':'Neues Rezept'}</h1><form novalidate>
+ ${inp('name','Name')}${inp('category','Kategorie')}${inp('description','Beschreibung')}${inp('portions','Portionen','decimal')}${inp('weight','Fertiggewicht in g (optional)','decimal')}
+ <label class="row"><span>Bild</span><input type="file" accept="image/*" id="img"></label>
+ <h2>Zutaten</h2><div id="ing"></div><input type="search" id="q" placeholder="Zutat suchen" aria-label="Zutat suchen"><div id="hits"></div><p id="sum" class="muted"></p>
+ <h2><label for="steps">Zubereitung (ein Schritt je Zeile)</label></h2><textarea id="steps" rows="5">${esc(r.steps)}</textarea><p id="err" role="alert"></p><button>Speichern</button></form>`;
+ const q=s=>el.querySelector(s),fm=q('form'),err=t=>q('#err').textContent=t,num=v=>Number(String(v).trim().replace(',','.'));
+ const total=()=>{const t=asFood({...r,portions:num(fm.elements.portions.value)||1,weight:0}).nutrients.kcal;q('#sum').textContent=t?`${t.partial?'≥ ':''}${fmt(t.value)} kcal insgesamt`:''};
+ const rows=()=>{
+  q('#ing').innerHTML=r.ingredients.map((i,n)=>`<div class="row"><span>${esc(i.name)}</span><span class="ing"><input data-n="${n}" inputmode="decimal" value="${String(i.amount).replace('.',',')}" aria-label="Menge"><select data-u="${n}" aria-label="Einheit">${Object.keys(UNITS).filter(u=>toBase(1,u,i.snap)!==null).map(u=>`<option value="${u}"${u===i.unit?' selected':''}>${UNITS[u]}</option>`).join('')}</select><button type="button" data-x="${n}" aria-label="Zutat entfernen">×</button></span></div>`).join('');
+  el.querySelectorAll('[data-n]').forEach(x=>x.oninput=()=>{r.ingredients[x.dataset.n].amount=num(x.value);total()});
+  el.querySelectorAll('[data-u]').forEach(x=>x.onchange=()=>{r.ingredients[x.dataset.u].unit=x.value;total()});
+  el.querySelectorAll('[data-x]').forEach(x=>x.onclick=()=>{r.ingredients.splice(x.dataset.x,1);rows()});
+  total();
+ };
+ q('#q').oninput=()=>{
+  const found=q('#q').value.trim()?search(foods,q('#q').value).slice(0,8):[];
+  q('#hits').innerHTML=found.map((f,n)=>`<button type="button" class="chip hit" data-h="${n}">+ ${esc(f.name)} ${esc(f.brand)}</button>`).join('');
+  el.querySelectorAll('[data-h]').forEach(b=>b.onclick=()=>{const f=found[b.dataset.h];r.ingredients.push({foodId:f.id,name:f.name,amount:100,unit:f.referenceUnit,snap:{referenceAmount:f.referenceAmount,referenceUnit:f.referenceUnit,nutrients:f.nutrients,units:f.units,density:f.density}});q('#q').value='';q('#hits').innerHTML='';rows()});
+ };
+ q('#q').onkeydown=e=>{if(e.key==='Enter')e.preventDefault()};
+ q('#img').onchange=async e=>{try{if(e.target.files[0])r.image=await shrink(e.target.files[0])}catch(x){err(x.message)}};
+ fm.onsubmit=async e=>{
+  e.preventDefault();const x=fm.elements,now=new Date().toISOString();
+  const rec={...r,id:old?.id??'recipe-'+crypto.randomUUID(),name:x.name.value.trim(),category:x.category.value.trim(),description:x.description.value.trim(),portions:num(x.portions.value),weight:num(x.weight.value)||null,steps:q('#steps').value,createdAt:old?.createdAt??now,updatedAt:now};
+  if(!rec.name)return err('Bitte einen Namen eingeben.');
+  if(!(rec.portions>0&&rec.portions<=100))return err('Portionen: bitte eine Zahl zwischen 0 und 100.');
+  if(!rec.ingredients.length||rec.ingredients.some(i=>!(i.amount>0&&i.amount<1e6)))return err('Jedes Rezept braucht Zutaten mit einer Menge über 0.');
+  try{await db.put('recipes',rec);location.replace(link('recipe',rec.id))}catch(x){err(x.name==='QuotaExceededError'?'Nicht genug Speicherplatz. Versuche es ohne Bild.':'Speichern fehlgeschlagen: '+x.message)}
+ };
+ rows();
+}
+export function show(el,page,id){
+ (page==='recipe'?detail(el,id):page==='redit'?edit(el,id):list(el)).catch(e=>el.innerHTML=`<p>Fehler: ${esc(e.message)}</p>`);
+}
