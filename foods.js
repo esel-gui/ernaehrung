@@ -1,6 +1,7 @@
 import * as db from './db.js';
 import {scale,withEnergy} from './nutrition.js';
 import * as online from './online.js';
+import * as diary from './diary.js';
 const G=1,MG=1e-3,UG=1e-6;
 const MAIN=[['kcal','Energie','kcal'],['kj','Energie','kJ'],['protein','Protein'],['carbs','Kohlenhydrate'],['sugar','davon Zucker'],['fat','Fett'],['satFat','davon gesättigt'],['fiber','Ballaststoffe'],['salt','Salz']];
 const MORE=[['monoFat','Einfach ungesättigt'],['polyFat','Mehrfach ungesättigt'],['sodium','Natrium','mg'],
@@ -13,7 +14,7 @@ export const nutrientRows=(n,open)=>{const l=line(withEnergy(n));return MAIN.map
 const SOURCE='Max Rubner-Institut (2025): Bundeslebensmittelschlüssel (BLS), Version 4.0, CC BY 4.0, DOI 10.25826/Data20251217-134202-0. Umgerechnet und auf ausgewählte Nährstoffe gekürzt.';
 export const esc=s=>String(s??'').replace(/[&<>"']/g,c=>`&#${c.charCodeAt(0)};`);
 const norm=s=>s.toLowerCase().replace(/ß/g,'ss').normalize('NFD').replace(/\p{M}/gu,'');
-const fmt=n=>n.toLocaleString('de-DE',{maximumFractionDigits:n<10?2:n<100?1:0});
+export const fmt=n=>n.toLocaleString('de-DE',{maximumFractionDigits:n<10?2:n<100?1:0});
 
 let blsp;
 function bls(){
@@ -28,7 +29,8 @@ export async function load(){
 }
 export const row=f=>`<a class="row" href="#food/${encodeURIComponent(f.id)}"><span>${esc(f.name)}${f.brand?` <span class="muted">${esc(f.brand)}</span>`:''}</span><span class="muted">${f.source==='bls'?'BLS':'Eigenes'}</span></a>`;
 
-function search(list,q){
+export const all=async()=>{const {own}=await load();return[...own.filter(f=>!f.archived),...await bls().catch(()=>[])]};
+export function search(list,q){
  const words=norm(q).split(/\s+/).filter(Boolean);
  return list.map(f=>{const n=norm(f.name+' '+(f.brand??''));
   return words.every(w=>n.includes(w))?[f,(n.startsWith(words[0]??'')?0:1000)+n.length+(f.source==='bls'?100:0)]:null;
@@ -56,16 +58,19 @@ async function list(el){
  el.querySelectorAll('[data-f]').forEach(b=>b.onclick=()=>{filter=b.dataset.f;el.querySelectorAll('[data-f]').forEach(x=>x.setAttribute('aria-pressed',x===b));show()});
  show();
 }
-const find=async(id,own)=>own.find(f=>f.id===id)??(id.startsWith('bls-')?(await bls()).find(f=>f.id===id):undefined);
+export const find=async(id,own)=>own.find(f=>f.id===id)??(id.startsWith('bls-')?(await bls()).find(f=>f.id===id):undefined);
 
 async function detail(el,id){
  const {own,fav}=await load(),f=await find(id,own);
  if(!f){el.innerHTML='<p>Lebensmittel nicht gefunden.</p>';return}
  el.innerHTML=`<p><a href="#lebensmittel">‹ Lebensmittel</a></p><h1>${esc(f.name)}</h1><p class="muted">${esc([f.brand,f.category].filter(Boolean).join(', '))}</p>
+ <p><a class="btn" id="eat">Ins Tagebuch</a></p>
  <p><button id="fav" aria-pressed="${fav.has(id)}"></button> <a class="btn" href="#edit/${encodeURIComponent(id)}">${f.source==='bls'?'Als eigenes kopieren':'Bearbeiten'}</a>${f.source==='bls'?'':` <button id="arch">${f.archived?'Wiederherstellen':'Archivieren'}</button>`}</p>
  <label>Menge in ${f.referenceUnit} <input id="amount" inputmode="decimal" value="100"></label><div id="values"></div>
  ${f.ingredients?`<h2>Zutaten</h2><p>${esc(f.ingredients)}</p>`:''}${f.allergens?.length?`<p>Allergene laut Quelle: ${esc(f.allergens.join(', '))}</p>`:''}
  ${f.source==='bls'?`<p class="muted">${SOURCE}</p>`:f.source==='off'?`<p class="muted">Quelle: Open Food Facts (ODbL), Stand ${new Date(f.lastUpdated).toLocaleDateString('de-DE')}</p>`:''}`;
+ const h=new Date().getHours(),t=diary.target??{date:diary.today(),cat:h<11?'Frühstück':h<15?'Mittagessen':h<21?'Abendessen':'Snacks'};
+ el.querySelector('#eat').href='#'+['entry',t.date,t.cat,'new:'+id].map(encodeURIComponent).join('/');
  const star=el.querySelector('#fav'),label=()=>star.textContent=fav.has(id)?'★ Favorit':'☆ Als Favorit';label();
  star.onclick=async()=>{fav.has(id)?fav.delete(id):fav.add(id);await db.put('settings',{id:'favorites',ids:[...fav]});star.setAttribute('aria-pressed',fav.has(id));label()};
  const arch=el.querySelector('#arch');

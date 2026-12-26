@@ -39,3 +39,4 @@ summary{padding:14px 0;cursor:pointer}
 .cam{position:relative;background:#000;border-radius:12px;overflow:hidden;min-height:180px}
 .cam video{display:block;width:100%}
 .cam div{position:absolute;inset:30% 10%;border:3px solid #fff;border-radius:10px}
+textarea{font:inherit;width:100%;color:inherit;background:var(--side);border:1px solid var(--line);border-radius:10px;padding:10px}.daynav{display:flex;gap:8px;align-items:center}.row h2{margin:8px 0 0}.row{align-items:center}

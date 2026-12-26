@@ -1,4 +1,4 @@
-const BASE='https://world.openfoodfacts.org',APP='app_name=ernaehrung-privat&app_version=0.4';
+const BASE='https://world.openfoodfacts.org',APP='app_name=ernaehrung-privat&app_version=0.5';
 const KEYS={'energy-kcal':'kcal','energy-kj':'kj',energy:'kj',proteins:'protein',carbohydrates:'carbs',sugars:'sugar',fat:'fat','saturated-fat':'satFat','monounsaturated-fat':'monoFat','polyunsaturated-fat':'polyFat',fiber:'fiber',salt:'salt',sodium:'sodium','vitamin-a':'vitA','vitamin-b1':'vitB1','vitamin-b2':'vitB2','vitamin-pp':'vitB3','pantothenic-acid':'vitB5','vitamin-b6':'vitB6',biotin:'vitB7',folates:'vitB9','vitamin-b9':'vitB9','vitamin-b12':'vitB12','vitamin-c':'vitC','vitamin-d':'vitD','vitamin-e':'vitE','vitamin-k':'vitK',calcium:'calcium',magnesium:'magnesium',potassium:'potassium',iron:'iron',zinc:'zinc',phosphorus:'phosphorus',selenium:'selenium',iodine:'iodine'};
 const FACTOR={g:1,mg:1e-3,'µg':1e-6,'μg':1e-6,mcg:1e-6,kj:1,kcal:1};
 export function toFood(p,code){
@@ -15,11 +15,12 @@ export function toFood(p,code){
   referenceAmount:100,referenceUnit:unit,nutrients,units:serving>0&&sameUnit?{portion:{amount:serving,base:unit}}:{},
   ingredients:p.ingredients_text_de||p.ingredients_text||'',allergens:(p.allergens_tags??[]).map(a=>a.replace(/^\w+:/,'')),source:'off'};
 }
-async function get(url){
+async function get(url,retry=true){
  let r;
  try{r=await fetch(url,{signal:AbortSignal.timeout?.(20000)})}catch{throw new Error('Open Food Facts ist nicht erreichbar. Prüfe die Verbindung und versuche es in einer Minute erneut.')}
+ if(r.status>=500&&retry){await new Promise(f=>setTimeout(f,2000));return get(url,false)}
  if(r.status===429)throw new Error('Zu viele Anfragen. Bitte eine Minute warten.');
- if(!r.ok&&r.status!==404)throw new Error(`Open Food Facts meldet Fehler ${r.status}. Bitte später erneut versuchen.`);
+ if(!r.ok&&r.status!==404)throw new Error(`Open Food Facts meldet Fehler ${r.status}. Bitte später erneut versuchen. Der Barcode-Scanner kann trotzdem funktionieren.`);
  return r.json();
 }
 export async function product(code){
