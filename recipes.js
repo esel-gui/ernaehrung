@@ -2,6 +2,7 @@ import * as db from './db.js';
 import {all,search,esc,fmt,nutrientRows} from './foods.js';
 import {scale} from './nutrition.js';
 import {UNITS,toBase} from './units.js';
+import {SUGGESTIONS} from './suggestions.js';
 const link=(...p)=>'#'+p.map(encodeURIComponent).join('/');
 // Rezept als "Lebensmittel": So funktionieren Tagebuch und Summen unverändert.
 export function asFood(r){
@@ -15,10 +16,27 @@ export function asFood(r){
 }
 const perPortion=r=>scale(asFood(r),1,'portion')??{};
 const get=async id=>(await db.readAll()).recipes.find(r=>r.id===id);
-let query='',onlyFav=false;
+let query='',onlyFav=false,diet='Alles';
+async function adopt([sid,type,name,portions,items,steps]){
+ const have=(await db.readAll()).recipes.find(r=>r.suggestionId===sid);
+ if(have)return have.id;
+ const foods=new Map((await all()).map(f=>[f.id,f])),now=new Date().toISOString();
+ const ingredients=items.map(([code,amount])=>{const f=foods.get('bls-'+code);if(!f)throw new Error('BLS-Daten nicht geladen. Bitte mit Internetverbindung erneut versuchen.');
+  return{foodId:f.id,name:f.name,amount,unit:'g',snap:{referenceAmount:f.referenceAmount,referenceUnit:f.referenceUnit,nutrients:f.nutrients}}});
+ const id='recipe-'+crypto.randomUUID();
+ await db.put('recipes',{id,suggestionId:sid,name,category:type,description:'',portions,weight:null,ingredients,steps,createdAt:now,updatedAt:now});
+ return id;
+}
 async function list(el){
  const {recipes}=await db.readAll();
- el.innerHTML=`<h1>Rezepte</h1><p><a class="btn" href="${link('redit','new')}">Rezept erstellen</a></p><input type="search" id="q" placeholder="Rezepte oder Kategorie suchen" aria-label="Rezepte suchen"><p><button class="chip" id="fav" aria-pressed="${onlyFav}">★ Favoriten</button></p><div id="hits"></div>`;
+ el.innerHTML=`<h1>Rezepte</h1><p><a class="btn" href="${link('redit','new')}">Rezept erstellen</a></p><input type="search" id="q" placeholder="Rezepte oder Kategorie suchen" aria-label="Rezepte suchen"><p><button class="chip" id="fav" aria-pressed="${onlyFav}">★ Favoriten</button></p><div id="hits"></div><h2>Vorschläge</h2><p>${['Alles','Vegetarisch','Vegan'].map(d=>`<button class="chip" data-d="${d}" aria-pressed="${d===diet}">${d==='Alles'?'Alle':d}</button>`).join(' ')}</p><div id="sugg"></div><p id="err" role="alert"></p>`;
+ const sugg=()=>{
+  // "Alle" zeigt alles; Vegetarisch schließt vegane Rezepte ein.
+  const l=SUGGESTIONS.filter(s=>diet==='Alles'||s[1]==='Vegan'||s[1]===diet);
+  el.querySelector('#sugg').innerHTML=l.map(s=>`<div class="row"><span>${esc(s[2])} <span class="muted">${s[1]==='Alles'?'mit Fleisch oder Fisch':s[1]}, ${s[3]} Portionen</span></span><button data-s="${s[0]}">Übernehmen</button></div>`).join('');
+  el.querySelectorAll('[data-s]').forEach(b=>b.onclick=async()=>{b.disabled=true;try{location.hash=link('recipe',await adopt(SUGGESTIONS.find(s=>s[0]===b.dataset.s)))}catch(x){b.disabled=false;el.querySelector('#err').textContent=x.message}});
+ };
+ el.querySelectorAll('[data-d]').forEach(b=>b.onclick=()=>{diet=b.dataset.d;el.querySelectorAll('[data-d]').forEach(x=>x.setAttribute('aria-pressed',x===b));sugg()});sugg();
  const q=el.querySelector('#q'),hits=el.querySelector('#hits');q.value=query;
  const show=()=>{
   query=q.value;

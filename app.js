@@ -6,7 +6,7 @@ import * as trends from './trends.js';
 import * as recipes from './recipes.js';
 import * as diary from './diary.js';
 import * as scanner from './scanner.js';
-const VERSION='0.9';
+const VERSION='0.11';
 const $=id=>document.getElementById(id);
 const icons={
  home:'M3 11l9-7 9 7v9h-6v-6H9v6H3z',
@@ -25,7 +25,7 @@ const views={
  lebensmittel:()=>'',
  rezepte:()=>empty('Rezepte folgen in Phase 6.'),
  trends:()=>empty('Nährstoff-, Wasser- und Gewichtsverlauf folgen.'),
- einstellungen:()=>`<a class="row" href="#ziel"><span>Profil und Kalorienziel</span><span>›</span></a><h2>Datensicherung</h2><p class="muted" id="counts">prüfe …</p>
+ einstellungen:()=>`<details><summary>Datenschutz</summary><p>Deine Einträge bleiben auf diesem Gerät, es gibt kein Konto. An Open Food Facts gehen nur Suchbegriffe und Barcodes; dabei sieht der Dienst wie jede Website deine IP-Adresse. Die App selbst lädt von GitHub Pages, das ebenfalls Zugriffe protokollieren kann. Backup-Dateien sind unverschlüsselt und enthalten auch Gewicht und Profil.</p></details><a class="row" href="#ziel"><span>Profil und Kalorienziel</span><span>›</span></a><h2>Datensicherung</h2><p class="muted" id="counts">prüfe …</p>
  <p><button id="export">Backup exportieren</button> <button id="import">Backup importieren</button></p>
  <input type="file" id="file" accept=".json,application/json" hidden><div id="msg" role="status"></div>
  <p class="muted">Grundlebensmittel: Max Rubner-Institut (2025), Bundeslebensmittelschlüssel 4.0, CC BY 4.0.</p>`+'<h2>Diagnose</h2>'+[['Version',VERSION],['Start','d-start'],['Offline bereit','d-sw'],['Speicher dauerhaft','d-store']].map(([a,b])=>`<div class="row"><span>${a}</span><span ${b.startsWith('d-')?`id="${b}">prüfe …`:'>'+b}</span></div>`).join('')

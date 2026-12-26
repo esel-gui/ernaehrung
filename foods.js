@@ -37,11 +37,13 @@ export function search(list,q){
   return words.every(w=>n.includes(w))?[f,(n.startsWith(words[0]??'')?0:1000)+n.length+(f.source==='bls'?100:0)]:null;
  }).filter(Boolean).sort((a,b)=>a[1]-b[1]).map(x=>x[0]);
 }
-let query='',filter='all';
+let query='',filter='all',group='';
+// Hauptgruppen nach dem ersten Buchstaben des BLS-Schlüssels
+const GROUPS={B:'Brot und Brötchen',C:'Getreide',D:'Backwaren und Kuchen',E:'Teigwaren',F:'Obst',G:'Gemüse',H:'Hülsenfrüchte, Nüsse, Soja',K:'Kartoffeln und Pilze',M:'Milch und Käse',N:'Alkoholfreie Getränke',P:'Alkoholische Getränke',Q:'Fette und Öle',R:'Würzmittel und Zutaten',S:'Süßwaren',T:'Fisch und Meerestiere',U:'Fleisch',V:'Geflügel, Wild, Kaninchen',W:'Wurstwaren',X:'Gerichte 1',Y:'Gerichte 2'};
 async function list(el){
  el.innerHTML=`<h1>Lebensmittel</h1><p><a class="btn" href="#scan">Barcode scannen</a> <a class="btn" href="#new">Eigenes anlegen</a></p>
  <input type="search" id="q" placeholder="Suchen, z. B. Apfel roh" aria-label="Lebensmittel suchen">
- <p>${[['all','Alle'],['own','Eigene'],['fav','Favoriten'],['arch','Archiv']].map(([k,t])=>`<button class="chip" data-f="${k}" aria-pressed="${filter===k}">${t}</button>`).join(' ')}</p><div id="hits" aria-live="polite">lädt …</div><p><button id="online">Bei Open Food Facts suchen</button></p><p class="muted">Dabei wird der Suchbegriff an Open Food Facts gesendet.</p><div id="off" aria-live="polite"></div>`;
+ <p>${[['all','Alle'],['own','Eigene'],['fav','Favoriten'],['arch','Archiv']].map(([k,t])=>`<button class="chip" data-f="${k}" aria-pressed="${filter===k}">${t}</button>`).join(' ')}</p><p><select id="group" aria-label="BLS-Kategorie"><option value="">Alle Kategorien</option>${Object.entries(GROUPS).map(([k,t])=>`<option value="${k}">${t}</option>`).join('')}</select></p><div id="hits" aria-live="polite">lädt …</div><p><button id="online">Bei Open Food Facts suchen</button></p><p class="muted">Dabei wird der Suchbegriff an Open Food Facts gesendet.</p><div id="off" aria-live="polite"></div>`;
  const box=el.querySelector('#off');
  el.querySelector('#online').onclick=()=>{const t=el.querySelector('#q').value.trim();t?online.results(box,t):box.textContent='Bitte zuerst einen Suchbegriff eingeben.'};
  const q=el.querySelector('#q'),hits=el.querySelector('#hits');q.value=query;
@@ -52,9 +54,12 @@ async function list(el){
   query=q.value;
   const all=[...own.filter(f=>!f.archived),...base];
   const pool=filter==='own'?all.filter(f=>f.source!=='bls'):filter==='fav'?all.filter(f=>fav.has(f.id)):all;
-  const found=filter==='arch'?search(own.filter(f=>f.archived),query):filter==='all'&&!query.trim()?pool.filter(f=>f.source!=='bls'||fav.has(f.id)):search(pool,query);
+  const cat=el.querySelector('#group').value;group=cat;
+  let found=filter==='arch'?search(own.filter(f=>f.archived),query):filter==='all'&&!query.trim()?pool.filter(f=>f.source!=='bls'||fav.has(f.id)):search(pool,query);
+  if(cat){const inCat=base.filter(f=>f.id[4]===cat&&(filter!=='fav'||fav.has(f.id)));found=filter==='own'||filter==='arch'?[]:query.trim()?search(inCat,query):inCat}
   hits.innerHTML=warn+(found.slice(0,50).map(row).join('')||'<p class="muted">Nichts gefunden. Tippe zum Suchen oder lege ein eigenes Lebensmittel an.</p>')+(found.length>50?`<p class="muted">50 von ${found.length} Treffern. Suche genauer.</p>`:'');
  };
+ const sel=el.querySelector('#group');sel.value||=group;sel.onchange=show;
  q.oninput=()=>{box.textContent='';show()};
  el.querySelectorAll('[data-f]').forEach(b=>b.onclick=()=>{filter=b.dataset.f;el.querySelectorAll('[data-f]').forEach(x=>x.setAttribute('aria-pressed',x===b));show()});
  show();
