@@ -6,19 +6,11 @@ import * as trends from './trends.js';
 import * as recipes from './recipes.js';
 import * as diary from './diary.js';
 import * as scanner from './scanner.js';
-const VERSION='0.14';
+const VERSION='0.16';
 const $=id=>document.getElementById(id);
-const icons={
- home:'M3 11l9-7 9 7v9h-6v-6H9v6H3z',
- diary:'M4 5h16v15H4zM4 10h16M8 3v4M16 3v4',
- food:'M12 8c-4-3-8 0-7 5s4 9 7 6c3 3 6-1 7-6s-3-8-7-5zM12 8c0-3 1-4 3-5',
- recipe:'M5 4h14v16H7a2 2 0 01-2-2zM9 8h6M9 12h6',
- history:'M4 20V10M10 20V4M16 20v-7M2 20h20',
- settings:'M4 7h10M18 7h2M4 17h2M10 17h10M16 5v4M8 15v4',
- more:'M5 12h.01M12 12h.01M19 12h.01'};
 const pages={
- tagebuch:['Tagebuch','diary'],lebensmittel:['Lebensmittel','food'],rezepte:['Rezepte','recipe'],trends:['Trends','history'],einstellungen:['Einstellungen','settings']};
-$('nav').innerHTML=Object.entries(pages).map(([k,[t,i,c='']])=>`<a href="#${k}" class="${c}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${icons[i]}"/></svg><span>${t}</span></a>`).join('');
+ tagebuch:['Tagebuch'],lebensmittel:['Lebensmittel','Essen'],rezepte:['Rezepte'],trends:['Trends'],einstellungen:['Einstellungen','Mehr']};
+$('nav').innerHTML=Object.entries(pages).map(([k,[t,s=t]])=>`<a href="#${k}" aria-label="${t}">${s}</a>`).join('');
 
 const empty=t=>`<p class="muted">${t}</p>`;
 const views={
@@ -46,6 +38,7 @@ function render(){
  const key=isRecipe?'rezepte':isFood?'lebensmittel':isDiary?'tagebuch':page==='ziel'?'einstellungen':views[page]?page:'tagebuch';
  $('main').innerHTML=isFood||['rezepte','tagebuch','trends'].includes(key)||page==='ziel'?'':`<h1>${pages[key][0]}</h1>${views[key]()}`;
  document.querySelectorAll('nav a').forEach(a=>a.hash==='#'+key?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current'));
+ if(!isFood&&!['add','entry'].includes(page))diary.clearTarget();
  scrollTo(0,0);
  if(isFood||['rezepte','tagebuch','trends'].includes(key)||page==='ziel'){
   const box=document.createElement('div');$('main').replaceChildren(box);

@@ -10,6 +10,7 @@ const nice=d=>new Date(d+'T12:00').toLocaleDateString('de-DE',{weekday:'long',da
 const link=(...p)=>'#'+p.map(encodeURIComponent).join('/');
 export let target=null; // zuletzt gewählte Mahlzeit, z. B. für den Weg über den Scanner
 let undo=null;
+export const clearTarget=()=>{target=null};
 const calc=i=>scale(i.snap,i.amount,i.unit);
 const kcal=t=>t?.kcal?(t.kcal.estimated?'≈ ':'')+fmt(t.kcal.value)+' kcal':'– kcal';
 const meals=async date=>(await db.readAll()).meals.filter(m=>m.date===date&&m.items.length);
@@ -30,31 +31,40 @@ function totals(items,open){
 }
 const itemRow=(date,cat,i)=>`<a class="row" href="${link('entry',date,cat,i.id)}"><span>${esc(i.nameSnapshot)} <span class="muted">${fmt(i.amount)} ${UNITS[i.unit]}</span></span><span>${kcal(calc(i))}</span></a>`;
 
-function summary(items,goal){
+const dayName=d=>d===today()?'Heute':d===shift(today(),-1)?'Gestern':d===shift(today(),1)?'Morgen':new Date(d+'T12:00').toLocaleDateString('de-DE',{weekday:'long'});
+
+function summary(items,goal,date){
  const t=sum(items.map(calc)),eat=Math.round(t.kcal?.value??0),g=goal?.show?goal:null,rest=g?g.kcal-eat:0;
  const macro=(k,n)=>`<div><span>${n}</span>${g?`<progress max="${Math.round(g[k])}" value="${t[k]?.value??0}" aria-label="${n}"></progress>`:''}<small>${fmt(Math.round(t[k]?.value??0))}${g?' / '+Math.round(g[k]):''} g</small></div>`;
- return`<section class="card"><div class="sum"><div><b>${fmt(eat)}</b><small>gegessen</small></div>
+ return`<section class="card hero-card"><div class="daynav"><a class="arrow" href="${link('tagebuch',shift(date,-1))}" aria-label="Vorheriger Tag">‹</a><label class="datepick"><b>${dayName(date)}</b><small>${nice(date)}</small><input type="date" id="date" value="${date}" aria-label="Datum wählen"></label><a class="arrow" href="${link('tagebuch',shift(date,1))}" aria-label="Nächster Tag">›</a></div>
+ <div class="sum"><div><b>${fmt(eat)}</b><small>gegessen</small></div>
  <div class="ring" style="--p:${g?Math.min(100,eat/g.kcal*100):0}"><div><b>${g?fmt(Math.abs(rest)):fmt(eat)}</b><small>${!g?'kcal':rest<0?'kcal über Ziel':'kcal übrig'}</small></div></div>
- <div>${g?`<b>${fmt(g.kcal)}</b><small>Ziel</small>`:'<a href="#ziel">Ziel festlegen</a>'}</div></div>${g?.extra?`<p class="muted">Ziel inklusive ${fmt(g.extra)} kcal aus Aktivität</p>`:''}<div class="macros">${macro('carbs','Kohlenhydrate')}${macro('protein','Protein')}${macro('fat','Fett')}</div></section>`;
+ <div>${g?`<b>${fmt(g.kcal)}</b><small>Ziel</small>`:'<a href="#ziel">Ziel festlegen</a>'}</div></div>${g?.extra?`<p class="muted">Ziel inklusive ${fmt(g.extra)} kcal aus Aktivität</p>`:''}${g?.note?`<p class="muted">${g.note}</p>`:''}<div class="macros">${macro('carbs','Kohlenhydr.')}${macro('protein','Protein')}${macro('fat','Fett')}</div>${items.length?`<details class="all"><summary>Alle Nährwerte</summary>${totals(items)}</details>`:''}</section>`;
 }
+const svg=p=>`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${p}"/></svg>`;
+const head=(tile,title,sub,end)=>`<div class="head">${tile}<div class="grow"><h2>${title}</h2><small>${sub}</small></div>${end}</div>`;
+const toggle=(id,label,sign)=>`<button type="button" class="round" data-open="${id}" aria-controls="${id}" aria-expanded="false" aria-label="${label}">${sign}</button>`;
+const firstLine=t=>(t??'').trim().split('\n')[0]||'Noch leer';
 async function day(el,date){
  const list=await meals(date),entry=(await db.readAll()).dayNotes.find(n=>n.id===date)??{id:date};
  const items=list.flatMap(m=>m.items),goal=goalFrom(await db.readAll(),date);
- el.innerHTML=`<div class="row"><h1>Tagebuch</h1><a class="btn" href="${link('meals',date)}" aria-label="Mahlzeiten bearbeiten">✎</a></div><p class="daynav"><a class="btn" href="${link('tagebuch',shift(date,-1))}" aria-label="Vorheriger Tag">‹</a> <input type="date" id="date" value="${date}"> <a class="btn" href="${link('tagebuch',shift(date,1))}" aria-label="Nächster Tag">›</a></p><p class="muted">${nice(date)}</p>
+ const cats=await names(list),acts=entry.activities??[],kg=v=>v?fmt(v)+' kg':'Noch nicht eingetragen';
+ el.innerHTML=`<div class="title"><h1>Tagebuch</h1><a class="arrow" href="${link('meals',date)}" aria-label="Mahlzeiten bearbeiten">✎</a></div>
  ${undo?'<p role="status">Eintrag gelöscht. <button id="undo">Rückgängig</button></p>':''}
- ${summary(items,goal)}${items.length?`<details><summary>Alle Nährwerte</summary>${totals(items)}</details>`:''}
- ${(await names(list)).map(c=>{const m=list.find(m=>m.category===c);return`<section class="card"><div class="row"><h2>${esc(c)} <span class="muted">${m?kcal(sum(m.items.map(calc))):''}</span></h2><a class="btn" href="${link('add',date,c)}" aria-label="Zu ${esc(c)} hinzufügen">+</a></div>${m?m.items.map(i=>itemRow(date,c,i)).join(''):''}</section>`}).join('')}
- <section class="card"><h2>Aktivitäten</h2>${(entry.activities??[]).map(a=>`<div class="row"><span>${esc(a.name)} <span class="muted">${a.minutes?a.minutes+' min':''}</span></span><span>${fmt(a.kcal)} kcal <button data-a="${a.id}" aria-label="${esc(a.name)} löschen">×</button></span></div>`).join('')}
- <details><summary>+ Aktivität eintragen</summary><form id="act"><p><select name="s" aria-label="Sportart">${Object.keys(SPORTS).map(n=>`<option>${n}</option>`).join('')}<option>Sonstiges</option></select> <input name="min" inputmode="numeric" placeholder="Minuten" aria-label="Minuten"></p><p><input name="kcal" inputmode="numeric" placeholder="kcal (optional)" aria-label="Verbrannte Kalorien"> <button>Eintragen</button></p></form></details></section>
- <div class="row"><span>Wasser <span class="muted" id="water">${fmt(entry.water??0)} ml</span></span><span><button data-w="-250" aria-label="250 ml Wasser abziehen">−</button> <button data-w="250">+250 ml</button></span></div>
- <label class="row"><span>Gewicht in kg</span><input id="weight" inputmode="decimal" value="${String(entry.weight??'').replace('.',',')}"></label>
- <h2><label for="note">Tagesnotiz</label></h2><textarea id="note" rows="1">${esc(entry.text??'')}</textarea><p id="status" role="status"></p>`;
+ ${summary(items,goal,date)}
+ ${cats.map((c,n)=>{const m=list.find(m=>m.category===c);return`<section class="card">${head(`<span class="tile t${n%4}" aria-hidden="true">${esc([...c][0]??'')}</span>`,esc(c),m?kcal(sum(m.items.map(calc))):'Noch leer',`<a class="round" href="${link('add',date,c)}" aria-label="Zu ${esc(c)} hinzufügen">+</a>`)}${m?m.items.map(i=>itemRow(date,c,i)).join(''):''}</section>`}).join('')}
+ <section class="card">${head('','Aktivitäten',acts.length?fmt(acts.reduce((s,a)=>s+a.kcal,0))+' kcal':'Noch keine',toggle('act','Aktivität eintragen','+'))}${acts.map(a=>`<div class="row"><span>${esc(a.name)} <span class="muted">${a.minutes?a.minutes+' min':''}</span></span><span>${fmt(a.kcal)} kcal <button class="round" data-a="${esc(a.id)}" aria-label="${esc(a.name)} löschen">×</button></span></div>`).join('')}
+ <form id="act" class="fold" hidden><select name="s" aria-label="Sportart">${Object.keys(SPORTS).map(n=>`<option>${n}</option>`).join('')}<option>Sonstiges</option></select><input name="min" inputmode="numeric" placeholder="Minuten" aria-label="Minuten"><input name="kcal" inputmode="numeric" placeholder="kcal (optional)" aria-label="Verbrannte Kalorien"><button>Eintragen</button></form></section>
+ <section class="card">${head('','Wasser',`<span id="water">${fmt(entry.water??0)} ml</span>`,'<button class="round" data-w="-250" aria-label="250 ml Wasser abziehen">−</button><button class="round wide-btn" data-w="250">+250 ml</button>')}</section>
+ <section class="card">${head(`<span class="tile">${svg('M4 4h16v16H4zM8 10a6 6 0 018 0M12 12l2-3')}</span>`,'Gewicht',`<span id="weightText">${kg(entry.weight)}</span>`,toggle('weightBox','Gewicht eintragen',entry.weight?'✎':'+'))}<label id="weightBox" class="fold" hidden><span>Gewicht in kg</span><input id="weight" inputmode="decimal" value="${String(entry.weight??'').replace('.',',')}"></label></section>
+ <section class="card">${head(`<span class="tile">${svg('M5 19l1-4L16 5l3 3L9 18zM14 7l3 3')}</span>`,'Tagesnotiz',`<span id="noteText" class="clip">${esc(firstLine(entry.text))}</span>`,toggle('noteBox','Notiz schreiben','✎'))}<div id="noteBox" class="fold" hidden><textarea id="note" rows="2" aria-label="Tagesnotiz">${esc(entry.text??'')}</textarea></div></section>
+ <p id="status" class="toast" role="status"></p>`;
  const q=s=>el.querySelector(s);
  q('#date').onchange=e=>{if(e.target.value)location.hash=link('tagebuch',e.target.value)};
  if(q('#undo'))q('#undo').onclick=async()=>{const u=undo;undo=null;await change(u.date,u.cat,l=>[...l,u.item]);day(el,date)};
  const save=async patch=>{try{Object.assign(entry,patch);await db.put('dayNotes',{...entry});return true}catch(x){q('#status').textContent='Speichern fehlgeschlagen: '+x.message}};
  el.querySelectorAll('[data-w]').forEach(b=>b.onclick=async()=>{if(await save({water:Math.max(0,(entry.water??0)+Number(b.dataset.w))}))q('#water').textContent=fmt(entry.water)+' ml'});
- q('#weight').onchange=async e=>{const t=e.target.value.trim(),v=Number(t.replace(',','.'));if(t&&!(v>=20&&v<=400)){q('#status').textContent='Bitte ein Gewicht zwischen 20 und 400 kg eingeben.';return}if(await save({weight:t?v:undefined}))q('#status').textContent='Gewicht gespeichert.'};
+ q('#weight').onchange=async e=>{const t=e.target.value.trim(),v=Number(t.replace(',','.'));if(t&&!(v>=20&&v<=400)){q('#status').textContent='Bitte ein Gewicht zwischen 20 und 400 kg eingeben.';return}if(await save({weight:t?v:undefined})){q('#weightText').textContent=kg(entry.weight);q('#status').textContent='Gewicht gespeichert.';setTimeout(()=>{if(q('#status'))q('#status').textContent=''},2500)}};
  el.querySelectorAll('[data-a]').forEach(b=>b.onclick=async()=>{if(await save({activities:entry.activities.filter(a=>a.id!==b.dataset.a)}))day(el,date)});
  q('#act').onsubmit=async e=>{
   e.preventDefault();const x=e.target.elements,min=Number(x.min.value)||0,data=await db.readAll();
@@ -64,7 +74,11 @@ async function day(el,date){
   if(await save({activities:[...(entry.activities??[]),{id:crypto.randomUUID(),name:x.s.value,minutes:min,kcal:Math.round(kcal)}]}))day(el,date);
  };
  const note=q('#note'),grow=()=>{note.style.height='auto';note.style.height=note.scrollHeight+2+'px'};
- grow();note.oninput=()=>{grow();save({text:note.value})};
+ note.oninput=()=>{grow();q('#noteText').textContent=firstLine(note.value);save({text:note.value})};
+ el.querySelectorAll('[data-open]').forEach(b=>b.onclick=()=>{
+  const box=q('#'+b.dataset.open);box.hidden=!box.hidden;b.setAttribute('aria-expanded',!box.hidden);
+  if(!box.hidden){if(box.contains(note))grow();box.querySelector('input,textarea,select').focus()}
+ });
 }
 async function manage(el,date){
  const list=await config(),today_=await meals(date);

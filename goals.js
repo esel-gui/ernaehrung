@@ -19,7 +19,18 @@ export function calc(p){
 export function goalFrom(data,date){
  const p=data.settings.find(s=>s.id==='profile');if(!p)return null;
  const last=data.dayNotes.filter(n=>n.weight).sort((a,b)=>a.id.localeCompare(b.id)).at(-1);
- const weight=last?.weight??p.weight,g={...calc({...p,weight}),show:p.show};
+ const weight=last?.weight??p.weight;
+ // Kein Defizit bei Untergewicht; beim Abnehmen auch nicht mehr, wenn das Zielgewicht erreicht ist.
+ const under=weight/(p.height/100)**2<18.5,reached=p.mode==='abnehmen'&&p.goalWeight>0&&weight<=p.goalWeight;
+ let q={...p,weight},note='';
+ if(under||reached){
+  const tdee=calc({...q,manual:null,rate:0}).tdee;
+  if((!q.manual&&q.rate<0)||(q.manual&&q.manual<tdee)){
+   q={...q,rate:Math.max(q.rate,0),manual:null};
+   note=(under?'Dein Gewicht liegt im Untergewicht.':'Zielgewicht erreicht.')+' Das Tagesziel enthält kein Defizit mehr.';
+  }
+ }
+ const g={...calc(q),show:p.show,note};
  const extra=p.addActivity===false?0:(data.dayNotes.find(n=>n.id===date)?.activities??[]).reduce((a,x)=>a+x.kcal,0);
  return withActivity(g,extra);
 }
