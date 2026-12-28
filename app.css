@@ -96,3 +96,53 @@ p button{margin:4px 6px 4px 0}
 input[type=checkbox]{min-height:0;width:22px;height:22px;flex:none;accent-color:var(--accent)}
 label.row input[type=checkbox]{width:22px}
 label.row{flex-wrap:wrap}label.row select{min-width:0;max-width:100%}
+
+/* 0.17 */
+dialog.sheetbox{border:0;border-radius:28px;background:var(--side);color:var(--text);width:min(420px,calc(100vw - 24px));max-height:80vh;padding:18px;overflow:auto}
+dialog::backdrop{background:#0008}
+.sheetbox[open]{animation:rise .22s ease-out}
+.sheethead,.searchrow,.chips,.rank,.food,.rank .grow>div{display:flex;align-items:center;gap:10px}
+.sheethead{justify-content:space-between}.sheethead h2{margin:0}
+.opt{display:block;width:100%;margin:8px 0;text-align:left;background:var(--bg);color:var(--text)}
+.opt[aria-pressed=true],.cal button[aria-pressed=true],.cats [aria-pressed=true]{background:var(--accent);color:var(--on)}
+.dd-btn{background:var(--side);color:var(--text);border:1px solid var(--line);max-width:100%}
+.card .dd-btn,.sheetbox .cal button{background:var(--bg);color:var(--text)}
+.sheetbox .cal button[aria-pressed=true]{background:var(--accent);color:var(--on)}
+.cal button{padding:0;min-height:42px;border-radius:21px}
+.datepick{cursor:pointer}.datepick:focus-visible{outline:3px solid var(--accent)}
+.searchrow{margin:10px 0}.searchrow input{flex:1;min-width:0;min-height:52px;border-radius:26px;padding:0 18px}
+.searchrow .round{width:52px;height:52px}button.round[aria-pressed=true]{background:var(--accent);color:var(--on)}
+.chips{gap:8px}.chips .chip{flex:1;padding:8px 4px}
+.cats{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.cats button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;min-width:0;min-height:88px;padding:6px;background:var(--side);color:var(--text);font-size:.8rem;overflow-wrap:anywhere}
+.cats svg{width:28px;height:28px;color:var(--accent)}.cats [aria-pressed=true] svg{color:inherit}
+.food{color:inherit;text-decoration:none;margin:10px 0}.food small{display:block;color:var(--muted)}
+.title .btn{font-size:.95rem}
+.recipe{padding:16px}.recipe a{display:flex;gap:14px;align-items:center}.recipe a>span:last-child{flex:1;min-width:0}.recipe a>span>span{display:block}
+.recipe .ph,.recipe .ph:empty{width:84px;height:84px;flex:none;aspect-ratio:auto;margin:0}
+.recipe .macroline{display:grid!important;gap:0}.macroline span{display:flex;justify-content:space-between;font-size:.82rem}
+.ph{position:relative;display:grid;place-items:center;background:color-mix(in srgb,var(--c,#9c4f32) 22%,transparent)}
+.ph svg{width:52px;height:52px;color:var(--accent)}.ph img{position:absolute;inset:0}
+.tiles{display:grid;grid-template-columns:1fr 1fr;gap:10px}.tiles .card{margin:0;padding:14px 16px}.tiles small,.tiles b{display:block}.tiles b{font-size:1.3rem}
+.weekdays{display:grid;grid-template-columns:repeat(7,1fr);text-align:center;font-size:.75rem;color:var(--muted)}
+.rank{margin-top:14px}.rank .grow>div{justify-content:space-between}
+svg.medal{width:48px;height:48px;flex:none;stroke:none;fill:currentColor}
+summary{list-style-position:inside}.setting{display:block;color:inherit;text-decoration:none}.setting summary{list-style:none;padding:0}.setting summary::-webkit-details-marker{display:none}
+.setting[open] summary .head>span:last-child{transform:rotate(90deg)}
+.cols{display:grid;grid-template-columns:repeat(3,1fr);text-align:center;border-top:1px solid var(--line);margin-top:12px;padding-top:10px}.cols:empty{display:none}.cols b,.cols small{display:block;overflow-wrap:anywhere}.cols small{color:var(--muted)}
+.macros{font-size:.7rem}
+.glasses{display:grid;grid-template-columns:repeat(8,1fr);gap:6px;margin-top:14px}
+.glass{position:relative;padding:0;min-width:0;height:44px;background:none}
+.glass i{position:absolute;inset:4px 2px;border:2px solid var(--muted);border-top:0;border-radius:2px 2px 9px 9px;overflow:hidden}
+.glass i::after{content:"";position:absolute;inset:0;background:#5c9cc4;transform:scaleY(0);transform-origin:bottom}
+.glass.full i::after{transform:scaleY(.82)}.glass.new i::after{animation:fill .6s ease-out}
+.scale{position:relative;align-content:center}.scale small{position:absolute;bottom:2px;font-size:10px;line-height:1}.scale:has(small:not(:empty)) svg{transform:translateY(-6px);width:20px}
+@keyframes fill{from{transform:scaleY(0)}}@keyframes rise{from{opacity:0;transform:translateY(12px)}}@keyframes pop{40%{transform:scale(1.03)}}@keyframes bounce{40%{transform:translateY(-8px)}}
+@property --p{syntax:'<number>';inherits:true;initial-value:0}
+.sum .ring{animation:ring .8s ease-out}@keyframes ring{from{--p:0}}
+.card{animation:rise .25s ease-out}.card.pop{animation:pop .45s}.card.pop .tile{animation:bounce .6s}
+button:active,.btn:active,.round:active{transform:scale(.94)}
+button,.btn,.round{transition:transform .12s,background-color .2s}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+.recipe .ph{display:grid}
+.chart rect{stroke:none}

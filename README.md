@@ -12,6 +12,7 @@ BLS 4.0, Max Rubner-Institut (2025), CC BY 4.0, DOI 10.25826/Data20251217-134202
 Open Food Facts (ODbL) · zxing-wasm (MIT, siehe Lizenzdatei)
 
 ## Änderungen
+- 0.17 Lebensmittel, Rezepte, Trends und Einstellungen neu; eigene Menüs und Kalender; Wassergläser; Animationen
 - 0.16 Neugestaltung: warme Farben hell und dunkel, schwebende Navigation unten (auch iPad), neues Tagebuch mit aufklappbaren Inseln
 - 0.15 Kein Defizit bei Untergewicht oder erreichtem Zielgewicht, strengere Backup-Prüfung, Zutaten s7/s8 ergänzt, Zieldatum beim Verlassen zurückgesetzt
 - 0.1 Grundgerüst, offline · 0.2 Datenbank, Backup · 0.3 Lebensmittel, BLS · 0.4 Scanner, Open Food Facts

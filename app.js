@@ -1,3 +1,5 @@
+import {enhance} from './ui.js';
+import {icon} from './icons.js';
 import * as db from './db.js';
 import * as backup from './backup.js';
 import * as foods from './foods.js';
@@ -6,7 +8,7 @@ import * as trends from './trends.js';
 import * as recipes from './recipes.js';
 import * as diary from './diary.js';
 import * as scanner from './scanner.js';
-const VERSION='0.16';
+const VERSION='0.17';
 const $=id=>document.getElementById(id);
 const pages={
  tagebuch:['Tagebuch'],lebensmittel:['Lebensmittel','Essen'],rezepte:['Rezepte'],trends:['Trends'],einstellungen:['Einstellungen','Mehr']};
@@ -17,10 +19,14 @@ const views={
  lebensmittel:()=>'',
  rezepte:()=>empty('Rezepte folgen in Phase 6.'),
  trends:()=>empty('Nährstoff-, Wasser- und Gewichtsverlauf folgen.'),
- einstellungen:()=>`<details><summary>Datenschutz</summary><p>Deine Einträge bleiben auf diesem Gerät, es gibt kein Konto. An Open Food Facts gehen nur Suchbegriffe und Barcodes; dabei sieht der Dienst wie jede Website deine IP-Adresse. Die App selbst lädt von GitHub Pages, das ebenfalls Zugriffe protokollieren kann. Backup-Dateien sind unverschlüsselt und enthalten auch Gewicht und Profil.</p></details><a class="row" href="#ziel"><span>Profil und Kalorienziel</span><span>›</span></a><h2>Datensicherung</h2><p class="muted" id="counts">prüfe …</p>
- <p><button id="export">Backup exportieren</button> <button id="import">Backup importieren</button></p>
- <input type="file" id="file" accept=".json,application/json" hidden><div id="msg" role="status"></div>
- <p class="muted">Grundlebensmittel: Max Rubner-Institut (2025), Bundeslebensmittelschlüssel 4.0, CC BY 4.0.</p>`+'<h2>Diagnose</h2>'+[['Version',VERSION],['Start','d-start'],['Offline bereit','d-sw'],['Speicher dauerhaft','d-store']].map(([a,b])=>`<div class="row"><span>${a}</span><span ${b.startsWith('d-')?`id="${b}">prüfe …`:'>'+b}</span></div>`).join('')
+ einstellungen:()=>{
+  const head=(i,t,sub)=>`<div class="head"><span class="tile">${icon(i)}</span><div class="grow"><h2>${t}</h2><small>${sub}</small></div><span aria-hidden="true">›</span></div>`;
+  const cols=id=>`<div class="cols" id="${id}"></div>`;
+  return`<a class="card setting" href="#ziel">${head('user','Profil und Kalorienziel','Angaben und Ziel bearbeiten')}${cols('c-profile')}</a>
+  <details class="card setting"><summary>${head('save','Datensicherung','Backup exportieren und importieren')}${cols('c-data')}</summary><p class="muted">Backups sind unverschlüsselt und enthalten auch Gewicht und Profil.</p><p><button id="export">Backup exportieren</button> <button id="import">Backup importieren</button></p><input type="file" id="file" accept=".json,application/json" hidden><div id="msg" role="status"></div></details>
+  <details class="card setting"><summary>${head('shield','Datenschutz','Kein Konto, Daten auf diesem Gerät')}</summary><p>Deine Einträge bleiben auf diesem Gerät. An Open Food Facts gehen nur Suchbegriffe und Barcodes; dabei sieht der Dienst wie jede Website deine IP-Adresse. Die App selbst lädt von GitHub Pages, das ebenfalls Zugriffe protokollieren kann.</p></details>
+  <details class="card setting"><summary>${head('info','Über die App','Version, Diagnose, Quellen')}</summary>${[['Version',VERSION],['Start','d-start'],['Offline bereit','d-sw'],['Speicher dauerhaft','d-store']].map(([a,b])=>`<div class="row"><span>${a}</span><span ${b.startsWith('d-')?`id="${b}">prüfe …`:'>'+b}</span></div>`).join('')}<p class="muted">Grundlebensmittel: Max Rubner-Institut (2025), Bundeslebensmittelschlüssel 4.0, CC BY 4.0.</p></details>`;
+ }
 };
 async function diagnose(){
  const set=(id,t)=>{if($(id))$(id).textContent=t};
@@ -51,7 +57,10 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden)scanner.sto
 function setup(){
  const say=t=>{if($('msg'))$('msg').textContent=t};
  const guard=fn=>async e=>{try{await fn(e)}catch(x){say(x.name==='QuotaExceededError'?'Nicht genug Speicherplatz. Bitte Platz schaffen und erneut versuchen.':'Fehler: '+x.message)}};
- const counts=async()=>{const d=await db.readAll();if($('counts'))$('counts').textContent=`Gespeichert: ${d.foods.length} Lebensmittel, ${d.recipes.length} Rezepte, ${d.meals.length} Mahlzeiten`};
+ const counts=async()=>{const d=await db.readAll();const cols=(id,l)=>{if($(id))$(id).innerHTML=l.map(([v,n])=>`<div><b>${v}</b><small>${n}</small></div>`).join('')};
+  cols('c-data',[[d.meals.length,'Mahlzeiten'],[d.recipes.length,'Rezepte'],[d.foods.length,'Eigene']]);
+  const p=d.settings.find(s=>s.id==='profile'),w=d.dayNotes.filter(n=>n.weight).sort((a,b)=>a.id.localeCompare(b.id)).at(-1)?.weight??p?.weight,kg=v=>v?v.toLocaleString('de-DE')+' kg':'–';
+  cols('c-profile',[[p?({abnehmen:'Abnehmen',halten:'Halten',zunehmen:'Zunehmen',muskel:'Muskeln'}[p.mode]??p.mode):'–','Modus'],[kg(w),'Gewicht'],[kg(p?.goalWeight),'Ziel']])};
  guard(counts)();
  $('export').onclick=guard(async()=>{
   const name=`ernaehrung-backup-${new Date().toLocaleDateString('sv')}.json`;
@@ -74,6 +83,7 @@ function setup(){
   $('yes').onclick=guard(async()=>{await db.replaceAll(b.data);await counts();say('Import abgeschlossen.')});
  });
 }
+enhance($('main'));
 render();
 navigator.storage?.persist?.().then(diagnose);
 

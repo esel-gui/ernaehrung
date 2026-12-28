@@ -39,11 +39,12 @@ function summary(items,goal,date){
  return`<section class="card hero-card"><div class="daynav"><a class="arrow" href="${link('tagebuch',shift(date,-1))}" aria-label="Vorheriger Tag">‹</a><label class="datepick"><b>${dayName(date)}</b><small>${nice(date)}</small><input type="date" id="date" value="${date}" aria-label="Datum wählen"></label><a class="arrow" href="${link('tagebuch',shift(date,1))}" aria-label="Nächster Tag">›</a></div>
  <div class="sum"><div><b>${fmt(eat)}</b><small>gegessen</small></div>
  <div class="ring" style="--p:${g?Math.min(100,eat/g.kcal*100):0}"><div><b>${g?fmt(Math.abs(rest)):fmt(eat)}</b><small>${!g?'kcal':rest<0?'kcal über Ziel':'kcal übrig'}</small></div></div>
- <div>${g?`<b>${fmt(g.kcal)}</b><small>Ziel</small>`:'<a href="#ziel">Ziel festlegen</a>'}</div></div>${g?.extra?`<p class="muted">Ziel inklusive ${fmt(g.extra)} kcal aus Aktivität</p>`:''}${g?.note?`<p class="muted">${g.note}</p>`:''}<div class="macros">${macro('carbs','Kohlenhydr.')}${macro('protein','Protein')}${macro('fat','Fett')}</div>${items.length?`<details class="all"><summary>Alle Nährwerte</summary>${totals(items)}</details>`:''}</section>`;
+ <div>${g?`<b>${fmt(g.kcal)}</b><small>Ziel</small>`:'<a href="#ziel">Ziel festlegen</a>'}</div></div>${g?.extra?`<p class="muted">Ziel inklusive ${fmt(g.extra)} kcal aus Aktivität</p>`:''}${g?.note?`<p class="muted">${g.note}</p>`:''}<div class="macros">${macro('carbs','Kohlenhydrate')}${macro('protein','Protein')}${macro('fat','Fett')}</div>${items.length?`<details class="all"><summary>Alle Nährwerte</summary>${totals(items)}</details>`:''}</section>`;
 }
 const svg=p=>`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${p}"/></svg>`;
 const head=(tile,title,sub,end)=>`<div class="head">${tile}<div class="grow"><h2>${title}</h2><small>${sub}</small></div>${end}</div>`;
 const toggle=(id,label,sign)=>`<button type="button" class="round" data-open="${id}" aria-controls="${id}" aria-expanded="false" aria-label="${label}">${sign}</button>`;
+const glasses=ml=>{const full=Math.floor(ml/250),n=Math.max(8,full+1);return Array.from({length:n},(_,i)=>`<button type="button" class="glass${i<full?' full':''}" data-g="${i}" aria-pressed="${i<full}" aria-label="Glas ${i+1}, 250 ml"><i></i></button>`).join('')};
 const firstLine=t=>(t??'').trim().split('\n')[0]||'Noch leer';
 async function day(el,date){
  const list=await meals(date),entry=(await db.readAll()).dayNotes.find(n=>n.id===date)??{id:date};
@@ -55,16 +56,19 @@ async function day(el,date){
  ${cats.map((c,n)=>{const m=list.find(m=>m.category===c);return`<section class="card">${head(`<span class="tile t${n%4}" aria-hidden="true">${esc([...c][0]??'')}</span>`,esc(c),m?kcal(sum(m.items.map(calc))):'Noch leer',`<a class="round" href="${link('add',date,c)}" aria-label="Zu ${esc(c)} hinzufügen">+</a>`)}${m?m.items.map(i=>itemRow(date,c,i)).join(''):''}</section>`}).join('')}
  <section class="card">${head('','Aktivitäten',acts.length?fmt(acts.reduce((s,a)=>s+a.kcal,0))+' kcal':'Noch keine',toggle('act','Aktivität eintragen','+'))}${acts.map(a=>`<div class="row"><span>${esc(a.name)} <span class="muted">${a.minutes?a.minutes+' min':''}</span></span><span>${fmt(a.kcal)} kcal <button class="round" data-a="${esc(a.id)}" aria-label="${esc(a.name)} löschen">×</button></span></div>`).join('')}
  <form id="act" class="fold" hidden><select name="s" aria-label="Sportart">${Object.keys(SPORTS).map(n=>`<option>${n}</option>`).join('')}<option>Sonstiges</option></select><input name="min" inputmode="numeric" placeholder="Minuten" aria-label="Minuten"><input name="kcal" inputmode="numeric" placeholder="kcal (optional)" aria-label="Verbrannte Kalorien"><button>Eintragen</button></form></section>
- <section class="card">${head('','Wasser',`<span id="water">${fmt(entry.water??0)} ml</span>`,'<button class="round" data-w="-250" aria-label="250 ml Wasser abziehen">−</button><button class="round wide-btn" data-w="250">+250 ml</button>')}</section>
- <section class="card">${head(`<span class="tile">${svg('M4 4h16v16H4zM8 10a6 6 0 018 0M12 12l2-3')}</span>`,'Gewicht',`<span id="weightText">${kg(entry.weight)}</span>`,toggle('weightBox','Gewicht eintragen',entry.weight?'✎':'+'))}<label id="weightBox" class="fold" hidden><span>Gewicht in kg</span><input id="weight" inputmode="decimal" value="${String(entry.weight??'').replace('.',',')}"></label></section>
- <section class="card">${head(`<span class="tile">${svg('M5 19l1-4L16 5l3 3L9 18zM14 7l3 3')}</span>`,'Tagesnotiz',`<span id="noteText" class="clip">${esc(firstLine(entry.text))}</span>`,toggle('noteBox','Notiz schreiben','✎'))}<div id="noteBox" class="fold" hidden><textarea id="note" rows="2" aria-label="Tagesnotiz">${esc(entry.text??'')}</textarea></div></section>
+ <section class="card">${head('','Wasser',`<span id="water">${fmt(entry.water??0)} ml</span>`,'<button class="round" data-w="-250" aria-label="250 ml Wasser abziehen">−</button><button class="round wide-btn" data-w="250">+250 ml</button>')}<div class="glasses" id="glasses">${glasses(entry.water??0)}</div></section>
+ <section class="card">${head(`<span class="tile scale">${svg('M4 4h16v16H4zM8 10a6 6 0 018 0M12 12l2-3')}<small id="scaleVal">${entry.weight?fmt(entry.weight):''}</small></span>`,'Gewicht',`<span id="weightText">${kg(entry.weight)}</span>`,toggle('weightBox','Gewicht eintragen',entry.weight?'✎':'+'))}<form id="weightBox" class="fold" hidden novalidate><input id="weight" inputmode="decimal" enterkeyhint="done" aria-label="Gewicht in kg" placeholder="kg" value="${String(entry.weight??'').replace('.',',')}"><button>Speichern</button></form></section>
+ <section class="card">${head(`<span class="tile">${svg('M5 19l1-4L16 5l3 3L9 18zM14 7l3 3')}</span>`,'Tagesnotiz',`<span id="noteText" class="clip">${esc(firstLine(entry.text))}</span>`,toggle('noteBox','Notiz schreiben','✎'))}<div id="noteBox" class="fold" hidden><textarea id="note" rows="2" enterkeyhint="done" aria-label="Tagesnotiz">${esc(entry.text??'')}</textarea><button type="button" id="noteDone">Fertig</button></div></section>
  <p id="status" class="toast" role="status"></p>`;
  const q=s=>el.querySelector(s);
  q('#date').onchange=e=>{if(e.target.value)location.hash=link('tagebuch',e.target.value)};
  if(q('#undo'))q('#undo').onclick=async()=>{const u=undo;undo=null;await change(u.date,u.cat,l=>[...l,u.item]);day(el,date)};
  const save=async patch=>{try{Object.assign(entry,patch);await db.put('dayNotes',{...entry});return true}catch(x){q('#status').textContent='Speichern fehlgeschlagen: '+x.message}};
- el.querySelectorAll('[data-w]').forEach(b=>b.onclick=async()=>{if(await save({water:Math.max(0,(entry.water??0)+Number(b.dataset.w))}))q('#water').textContent=fmt(entry.water)+' ml'});
- q('#weight').onchange=async e=>{const t=e.target.value.trim(),v=Number(t.replace(',','.'));if(t&&!(v>=20&&v<=400)){q('#status').textContent='Bitte ein Gewicht zwischen 20 und 400 kg eingeben.';return}if(await save({weight:t?v:undefined})){q('#weightText').textContent=kg(entry.weight);q('#status').textContent='Gewicht gespeichert.';setTimeout(()=>{if(q('#status'))q('#status').textContent=''},2500)}};
+ const water=async ml=>{const before=Math.floor((entry.water??0)/250);if(!await save({water:Math.max(0,ml)}))return;q('#water').textContent=fmt(entry.water)+' ml';q('#glasses').innerHTML=glasses(entry.water);q('#glasses').querySelectorAll('.full').forEach((g,i)=>{if(i>=before)g.classList.add('new')});wireGlasses()};
+ const wireGlasses=()=>el.querySelectorAll('[data-g]').forEach(g=>g.onclick=()=>{const i=Number(g.dataset.g);water(g.classList.contains('full')&&i===Math.floor(entry.water/250)-1?i*250:(i+1)*250)});
+ el.querySelectorAll('[data-w]').forEach(b=>b.onclick=()=>water((entry.water??0)+Number(b.dataset.w)));wireGlasses();
+ const done=id=>{const box=q('#'+id),card=box.closest('.card');box.hidden=true;card.querySelector('[data-open]').setAttribute('aria-expanded',false);card.classList.remove('pop');void card.offsetWidth;card.classList.add('pop')};
+ q('#weightBox').onsubmit=async e=>{e.preventDefault();const t=q('#weight').value.trim(),v=Number(t.replace(',','.'));if(t&&!(v>=20&&v<=400)){q('#status').textContent='Bitte ein Gewicht zwischen 20 und 400 kg eingeben.';return}if(await save({weight:t?v:undefined})){q('#weightText').textContent=kg(entry.weight);q('#scaleVal').textContent=entry.weight?fmt(entry.weight):'';done('weightBox');q('#status').textContent='Gewicht gespeichert.';setTimeout(()=>{if(q('#status'))q('#status').textContent=''},2500)}};
  el.querySelectorAll('[data-a]').forEach(b=>b.onclick=async()=>{if(await save({activities:entry.activities.filter(a=>a.id!==b.dataset.a)}))day(el,date)});
  q('#act').onsubmit=async e=>{
   e.preventDefault();const x=e.target.elements,min=Number(x.min.value)||0,data=await db.readAll();
@@ -75,9 +79,11 @@ async function day(el,date){
  };
  const note=q('#note'),grow=()=>{note.style.height='auto';note.style.height=note.scrollHeight+2+'px'};
  note.oninput=()=>{grow();q('#noteText').textContent=firstLine(note.value);save({text:note.value})};
+ q('#noteDone').onclick=()=>done('noteBox');
+ note.onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();note.blur();done('noteBox')}};
  el.querySelectorAll('[data-open]').forEach(b=>b.onclick=()=>{
   const box=q('#'+b.dataset.open);box.hidden=!box.hidden;b.setAttribute('aria-expanded',!box.hidden);
-  if(!box.hidden){if(box.contains(note))grow();box.querySelector('input,textarea,select').focus()}
+  if(!box.hidden){if(box.contains(note))grow();box.querySelector('input:not([type=hidden]),textarea,.dd-btn')?.focus()}
  });
 }
 async function manage(el,date){

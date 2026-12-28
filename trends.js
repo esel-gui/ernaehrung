@@ -1,6 +1,7 @@
 import * as db from './db.js';
 import {scale,sum} from './nutrition.js';
 import {goalFrom} from './goals.js';
+import {medal,trophy} from './icons.js';
 let days=7,month=new Date().toLocaleDateString('sv').slice(0,7);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>`&#${c.charCodeAt(0)};`);
 function calendar(data){
@@ -13,7 +14,7 @@ function frequent(data,recipe){
  const n=new Map();
  for(const i of data.meals.flatMap(m=>m.items))if(String(i.foodId).startsWith('recipe-')===recipe){const e=n.get(i.foodId)??{name:i.nameSnapshot,c:0};e.c++;n.set(i.foodId,e)}
  const top=[...n.values()].sort((a,b)=>b.c-a.c).slice(0,5);
- return`<section class="card"><h2>Häufige ${recipe?'Rezepte':'Lebensmittel'}</h2>${top.map(e=>`<div class="row"><span>${esc(e.name)}</span><span>${e.c}×</span></div>`).join('')||'<p class="muted">Noch keine Daten.</p>'}</section>`;
+ return`<section class="card"><h2>Häufige ${recipe?'Rezepte':'Lebensmittel'}</h2>${top.map((e,i)=>`<div class="rank">${(recipe?trophy:medal)(i+1)}<div class="grow"><div><span>${esc(e.name)}</span><span class="muted">${e.c}×</span></div><progress max="${top[0].c}" value="${e.c}" aria-label="${e.c} Einträge"></progress></div></div>`).join('')||'<p class="muted">Noch keine Daten.</p>'}</section>`;
 }
 const f=n=>n.toLocaleString('de-DE',{maximumFractionDigits:1});
 function chart(vals,label,line,mark){
@@ -39,15 +40,16 @@ export async function show(el){
  const sel=data.settings.find(s=>s.id==='trends')?.ids??['weight','kcal','protein'];
  const profile=data.settings.find(s=>s.id==='profile'),target=profile?.goalWeight??null;
  const value=([,u,v])=>avg(v)==null?'–':f(avg(v))+' '+u;
- el.innerHTML=`<h1>Trends</h1><p>${[7,30,90].map(n=>`<button class="chip" data-n="${n}" aria-pressed="${n===days}">${n} Tage</button>`).join(' ')}</p>
- <section class="card"><h2>Durchschnitt pro Tag</h2>${['kcal','protein','carbs','fat'].map(k=>`<div class="row"><span>${M[k][0]}</span><span>${value(M[k])}</span></div>`).join('')}<p class="muted">Nur Tage mit Einträgen.${goal?.show?` Basisziel: ${goal.kcal} kcal.`:''}</p></section>
- <details><summary>Diagramme auswählen</summary>${Object.entries(M).map(([k,[t]])=>`<label class="row"><span>${t}</span><input type="checkbox" data-m="${k}"${sel.includes(k)?' checked':''}></label>`).join('')}</details>
- ${sel.filter(k=>M[k]).map(k=>`<section class="card"><h2>${M[k][0]}</h2><p class="muted">Ø ${value(M[k])}</p>${chart(M[k][2],M[k][0],k==='weight',k==='weight'?target:null)}${k==='weight'&&target?`<p class="muted">Gestrichelt: Zielgewicht ${f(target)} kg</p>`:''}</section>`).join('')}
+ const week=days===7?`<div class="weekdays">${dates.map(d=>`<span>${new Date(d+'T12:00').toLocaleDateString('de-DE',{weekday:'short'})}</span>`).join('')}</div>`:'';
+ el.innerHTML=`<h1>Trends</h1><p class="chips">${[7,30,90].map(n=>`<button class="chip" data-n="${n}" aria-pressed="${n===days}">${n} Tage</button>`).join('')}</p>
+ <div class="tiles">${['kcal','protein','carbs','fat'].map(k=>`<section class="card"><small>Ø ${M[k][0]}</small><b>${value(M[k])}</b></section>`).join('')}</div><p class="muted">Nur Tage mit Einträgen.${goal?.show?` Basisziel: ${goal.kcal} kcal.`:''}</p>
+ ${sel.filter(k=>M[k]).map(k=>`<section class="card"><h2>${M[k][0]}</h2><p class="muted">Ø ${value(M[k])}</p>${chart(M[k][2],M[k][0],k==='weight',k==='weight'?target:null)}${week}${k==='weight'&&target?`<p class="muted">Gestrichelt: Zielgewicht ${f(target)} kg</p>`:''}</section>`).join('')}
+ <details class="card pick"><summary>Diagramme auswählen</summary>${Object.entries(M).map(([k,[t]])=>`<label class="row"><span>${t}</span><input type="checkbox" data-m="${k}"${sel.includes(k)?' checked':''}></label>`).join('')}</details>
  ${calendar(data)}${frequent(data,false)}${frequent(data,true)}
  <p class="muted">Fehlende Nährwertangaben können Mittelwerte senken.</p>`;
  el.querySelectorAll('[data-mo]').forEach(b=>b.onclick=()=>{const [y,m]=month.split('-').map(Number);month=new Date(y,m-1+Number(b.dataset.mo),1).toLocaleDateString('sv').slice(0,7);show(el)});
  el.querySelectorAll('[data-m]').forEach(c=>c.onchange=async()=>{
-  await db.put('settings',{id:'trends',ids:[...el.querySelectorAll('[data-m]:checked')].map(x=>x.dataset.m)});await show(el);el.querySelector('details').open=true;
+  await db.put('settings',{id:'trends',ids:[...el.querySelectorAll('[data-m]:checked')].map(x=>x.dataset.m)});await show(el);el.querySelector('details.pick').open=true;
  });
  el.querySelectorAll('[data-n]').forEach(b=>b.onclick=()=>{days=Number(b.dataset.n);show(el)});
 }

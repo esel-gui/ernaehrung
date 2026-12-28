@@ -2,6 +2,7 @@ import * as db from './db.js';
 import {all,search,esc,fmt,nutrientRows} from './foods.js';
 import {scale} from './nutrition.js';
 import {UNITS,toBase} from './units.js';
+import {icon} from './icons.js';
 import {SUGGESTIONS} from './suggestions.js';
 const link=(...p)=>'#'+p.map(encodeURIComponent).join('/');
 // Rezept als "Lebensmittel": So funktionieren Tagebuch und Summen unverändert.
@@ -22,8 +23,9 @@ function preview([sid,type,name,portions,items,steps],byId){
  if(ingredients.length<items.length)throw new Error('BLS-Daten nicht geladen. Bitte mit Internetverbindung erneut versuchen.');
  return{id:sid,suggestionId:sid,preview:true,name,category:type,description:'',portions,ingredients,steps};
 }
-const macros=n=>n.kcal?`<b class="kcal">${fmt(n.kcal.value)} kcal</b><span class="macroline">${[['carbs','KH'],['protein','Protein'],['fat','Fett']].map(([k,t])=>`<span><small>${t}</small>${n[k]?(n[k].partial?'≥ ':'')+fmt(n[k].value)+' g':'–'}</span>`).join('')}</span>`:'';
-const frame=(src,title)=>`<span class="ph">${src?`<img src="${esc(src)}" alt="${esc(title)}" loading="lazy">`:''}</span>`;
+const macros=n=>n.kcal?`<b class="kcal">${fmt(Math.round(n.kcal.value))} kcal pro Portion</b><span class="macroline">${[['carbs','Kohlenhydrate'],['protein','Protein'],['fat','Fett']].map(([k,t])=>`<span><small>${t}</small>${n[k]?(n[k].partial?'≥ ':'')+fmt(n[k].value)+' g':'–'}</span>`).join('')}</span>`:'';
+const SYMBOL={s1:['bowl',0],s2:['pasta',1],s3:['fish',2],s4:['apple',3],s5:['plate',1],s6:['leaf',2],s7:['bowl',1],s8:['leaf',0],s9:['beans',3]};
+const frame=(src,title,sid)=>{const [i,c]=SYMBOL[sid]??['bowl',0];return`<span class="ph t${c}">${icon(i)}${src?`<img src="${esc(src)}" alt="${esc(title)}" loading="lazy">`:''}</span>`};
 const clean=el=>el.querySelectorAll('.ph img').forEach(i=>i.onerror=()=>i.remove());
 const get=async id=>(await db.readAll()).recipes.find(r=>r.id===id);
 let query='',onlyFav=false,diet='Alles';
@@ -37,13 +39,13 @@ async function adopt([sid,type,name,portions,items,steps]){
 }
 async function list(el){
  const {recipes}=await db.readAll();
- el.innerHTML=`<h1>Rezepte</h1><p><a class="btn" href="${link('redit','new')}">Rezept erstellen</a></p><input type="search" id="q" placeholder="Rezepte oder Kategorie suchen" aria-label="Rezepte suchen"><p><button class="chip" id="fav" aria-pressed="${onlyFav}">★ Favoriten</button></p><div id="hits"></div><h2>Vorschläge</h2><p>${['Alles','Vegetarisch','Vegan'].map(d=>`<button class="chip" data-d="${d}" aria-pressed="${d===diet}">${d==='Alles'?'Alle':d}</button>`).join(' ')}</p><div id="sugg"></div><p id="err" role="alert"></p>`;
+ el.innerHTML=`<div class="title"><h1>Rezepte</h1><a class="btn" href="${link('redit','new')}">+ Erstellen</a></div><div class="searchrow"><input type="search" id="q" placeholder="Rezept oder Kategorie" aria-label="Rezepte suchen"><button class="round" id="fav" aria-pressed="${onlyFav}" aria-label="Nur Favoriten">★</button></div><div id="hits"></div><h2>Vorschläge</h2><p>${['Alles','Vegetarisch','Vegan'].map(d=>`<button class="chip" data-d="${d}" aria-pressed="${d===diet}">${d==='Alles'?'Alle':d}</button>`).join(' ')}</p><div id="sugg"></div><p id="err" role="alert"></p>`;
  const byId=new Map((await all()).map(f=>[f.id,f]));
  const sugg=()=>{
   // "Alle" zeigt alles; Vegetarisch schließt vegane Rezepte ein.
   const l=SUGGESTIONS.filter(s=>diet==='Alles'||s[1]==='Vegan'||s[1]===diet);
   el.querySelector('#sugg').innerHTML=l.map(s=>{const p=byId.size?perPortion({id:s[0],name:s[2],portions:s[3],ingredients:s[4].flatMap(([c,a])=>{const f=byId.get('bls-'+c);return f?[{amount:a,unit:'g',snap:f}]:[]})}):{};
-   return`<div class="card recipe"><a href="${link('recipe',s[0])}">${frame(picture({suggestionId:s[0]}),s[2])}<b>${esc(s[2])}</b><span class="muted">${s[1]==='Alles'?'mit Fleisch oder Fisch':s[1]}, pro Portion</span>${macros(p)}</a><button data-s="${s[0]}">Übernehmen</button></div>`}).join('');
+   return`<div class="card recipe"><a href="${link('recipe',s[0])}">${frame(picture({suggestionId:s[0]}),s[2],s[0])}<span><b>${esc(s[2])}</b><span class="muted">${s[1]==='Alles'?'mit Fleisch oder Fisch':s[1]}</span>${macros(p)}</span></a><button data-s="${s[0]}">Übernehmen</button></div>`}).join('');
   clean(el.querySelector('#sugg'));
   el.querySelectorAll('[data-s]').forEach(b=>b.onclick=async()=>{b.disabled=true;try{location.hash=link('recipe',await adopt(SUGGESTIONS.find(s=>s[0]===b.dataset.s)))}catch(x){b.disabled=false;el.querySelector('#err').textContent=x.message}});
  };
@@ -52,16 +54,16 @@ async function list(el){
  const show=()=>{
   query=q.value;
   const t=query.trim().toLowerCase(),l=recipes.filter(r=>(!onlyFav||r.favorite)&&(r.name+' '+r.category).toLowerCase().includes(t));
-  hits.innerHTML=l.map(r=>`<a class="card recipe" href="${link('recipe',r.id)}">${frame(picture(r),r.name)}<b>${r.favorite?'★ ':''}${esc(r.name)}</b><span class="muted">${esc(r.category)}, pro Portion</span>${macros(perPortion(r))}</a>`).join('')||'<p class="muted">Keine Rezepte.</p>';
+  hits.innerHTML=l.map(r=>`<div class="card recipe"><a href="${link('recipe',r.id)}">${frame(picture(r),r.name,r.suggestionId)}<span><b>${r.favorite?'★ ':''}${esc(r.name)}</b><span class="muted">${esc(r.category)}</span>${macros(perPortion(r))}</span></a></div>`).join('')||'<p class="muted">Keine Rezepte.</p>';
   clean(hits);
  };
- q.oninput=show;el.querySelector('#fav').onclick=e=>{onlyFav=!onlyFav;e.target.setAttribute('aria-pressed',onlyFav);show()};show();
+ q.oninput=show;el.querySelector('#fav').onclick=e=>{onlyFav=!onlyFav;e.currentTarget.setAttribute('aria-pressed',onlyFav);show()};show();
 }
 async function detail(el,id){
  const s=SUGGESTIONS.find(s=>s[0]===id);
  const r=s?preview(s,new Map((await all()).map(f=>[f.id,f]))):await get(id);if(!r){el.innerHTML='<p>Rezept nicht gefunden.</p>';return}
  const h=new Date().getHours(),cat=h<11?'Frühstück':h<15?'Mittagessen':h<21?'Abendessen':'Snacks';
- el.innerHTML=`<p><a href="#rezepte">‹ Rezepte</a></p><button type="button" class="photo" id="photo" aria-label="Bild ändern" aria-expanded="false">${frame(picture(r),r.name)}<span class="badge">📷 Bild</span></button>
+ el.innerHTML=`<p><a href="#rezepte">‹ Rezepte</a></p><button type="button" class="photo" id="photo" aria-label="Bild ändern" aria-expanded="false">${frame(picture(r),r.name,r.suggestionId)}<span class="badge">📷 Bild</span></button>
  <div id="sheet" class="sheet" hidden><button id="choose">${picture(r)?'Bild ändern':'Bild hinzufügen'}</button>${r.image||(r.preview&&custom[id])?'<button id="nopic">Eigenes Bild entfernen</button>':''}<button id="cancel" class="chip">Abbrechen</button></div>
  <input type="file" accept="image/*" id="pic" hidden><h1>${esc(r.name)}</h1><p class="muted">${esc(r.category)}</p><p>${esc(r.description)}</p>
  <p>${r.preview?'<button id="take">In meine Rezepte übernehmen</button>':`<a class="btn" href="${link('entry',new Date().toLocaleDateString('sv'),cat,'new:'+r.id)}">Ins Tagebuch</a> <button id="fav">${r.favorite?'★ Favorit':'☆ Als Favorit'}</button> <a class="btn" href="${link('redit',r.id)}">Bearbeiten</a>`}</p>

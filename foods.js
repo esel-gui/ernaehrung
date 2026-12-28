@@ -3,6 +3,8 @@ import {asFood} from './recipes.js';
 import {scale,withEnergy} from './nutrition.js';
 import * as online from './online.js';
 import * as diary from './diary.js';
+import {sheet} from './ui.js';
+import {icon} from './icons.js';
 const G=1,MG=1e-3,UG=1e-6;
 const MAIN=[['kcal','Energie','kcal'],['kj','Energie','kJ'],['protein','Protein'],['carbs','Kohlenhydrate'],['sugar','davon Zucker'],['fat','Fett'],['satFat','davon gesättigt'],['fiber','Ballaststoffe'],['salt','Salz']];
 const MORE=[['monoFat','Einfach ungesättigt'],['polyFat','Mehrfach ungesättigt'],['sodium','Natrium','mg'],
@@ -28,8 +30,7 @@ export async function load(){
  const d=await db.readAll();
  return{own:d.foods,fav:new Set(d.settings.find(s=>s.id==='favorites')?.ids??[])};
 }
-export const row=f=>`<a class="row" href="#food/${encodeURIComponent(f.id)}"><span>${esc(f.name)}${f.brand?` <span class="muted">${esc(f.brand)}</span>`:''}</span><span class="muted">${f.source==='bls'?'BLS':'Eigenes'}</span></a>`;
-
+export const row=f=>{const k=f.source!=='recipe'&&f.nutrients?.kcal;return`<a class="card food" href="#food/${encodeURIComponent(f.id)}"><span class="grow"><b>${esc(f.name)}</b><small>${f.brand?esc(f.brand)+', ':''}${f.source==='bls'?'BLS':'Eigenes'}${k?', je 100 '+f.referenceUnit:''}</small></span>${k?`<span>${fmt(Math.round(k.value))} kcal</span>`:''}<span aria-hidden="true">›</span></a>`};
 export const all=async()=>{const {own}=await load();return[...(await db.readAll()).recipes.map(asFood),...own.filter(f=>!f.archived),...await bls().catch(()=>[])]};
 export function search(list,q){
  const words=norm(q).split(/\s+/).filter(Boolean);
@@ -40,10 +41,17 @@ export function search(list,q){
 let query='',filter='all',group='';
 // Hauptgruppen nach dem ersten Buchstaben des BLS-Schlüssels
 const GROUPS={B:'Brot und Brötchen',C:'Getreide',D:'Backwaren und Kuchen',E:'Teigwaren',F:'Obst',G:'Gemüse',H:'Hülsenfrüchte, Nüsse, Soja',K:'Kartoffeln und Pilze',M:'Milch und Käse',N:'Alkoholfreie Getränke',P:'Alkoholische Getränke',Q:'Fette und Öle',R:'Würzmittel und Zutaten',S:'Süßwaren',T:'Fisch und Meerestiere',U:'Fleisch',V:'Geflügel, Wild, Kaninchen',W:'Wurstwaren',X:'Gerichte 1',Y:'Gerichte 2'};
+const PICS={B:'bread',C:'wheat',D:'cake',E:'pasta',F:'apple',G:'leaf',H:'beans',K:'potato',M:'milk',N:'cup',P:'wine',Q:'oil',R:'spice',S:'candy',T:'fish',U:'meat',V:'poultry',W:'sausage',X:'plate',Y:'bowl'};
+const SHORT={B:'Brot',D:'Backwaren',H:'Hülsenfrüchte',K:'Kartoffeln',M:'Milch',N:'Getränke',P:'Alkohol',Q:'Fette',R:'Würzen',S:'Süßes',T:'Fisch',V:'Geflügel',W:'Wurst'};
+// Die fünf im Tagebuch am häufigsten genutzten Kategorien, aufgefüllt mit Standardwerten
+async function topGroups(){
+ const n={};for(const i of (await db.readAll()).meals.flatMap(m=>m.items)){const g=String(i.foodId).startsWith('bls-')&&i.foodId[4];if(GROUPS[g])n[g]=(n[g]??0)+1}
+ return[...new Set([...Object.keys(n).sort((a,b)=>n[b]-n[a]),'F','G','C','M','U'])].slice(0,5);
+}
 async function list(el){
- el.innerHTML=`<h1>Lebensmittel</h1><p><a class="btn" href="#scan">Barcode scannen</a> <a class="btn" href="#new">Eigenes anlegen</a></p>
- <input type="search" id="q" placeholder="Suchen, z. B. Apfel roh" aria-label="Lebensmittel suchen">
- <p>${[['all','Alle'],['own','Eigene'],['fav','Favoriten'],['arch','Archiv']].map(([k,t])=>`<button class="chip" data-f="${k}" aria-pressed="${filter===k}">${t}</button>`).join(' ')}</p><p><select id="group" aria-label="BLS-Kategorie"><option value="">Alle Kategorien</option>${Object.entries(GROUPS).map(([k,t])=>`<option value="${k}">${t}</option>`).join('')}</select></p><div id="hits" aria-live="polite">lädt …</div><p><button id="online">Bei Open Food Facts suchen</button></p><p class="muted">Dabei wird der Suchbegriff an Open Food Facts gesendet.</p><div id="off" aria-live="polite"></div>`;
+ const top=await topGroups();
+ el.innerHTML=`<div class="title"><h1>Lebensmittel</h1><a class="btn" href="#new">+ Eigenes</a></div><div class="searchrow"><input type="search" id="q" placeholder="Suchen, z. B. Apfel roh" aria-label="Lebensmittel suchen"><a class="round" href="#scan" aria-label="Barcode scannen">${icon('scan')}</a></div>
+ <p class="chips">${[['all','Alle'],['own','Eigene'],['fav','Favoriten'],['arch','Archiv']].map(([k,t])=>`<button class="chip" data-f="${k}" aria-pressed="${filter===k}">${t}</button>`).join('')}</p><div id="cats" class="cats"></div><div id="hits" aria-live="polite">lädt …</div><div class="card"><button id="online">Bei Open Food Facts suchen</button><p class="muted">Dabei wird der Suchbegriff an Open Food Facts gesendet.</p></div><div id="off" aria-live="polite"></div>`;
  const box=el.querySelector('#off');
  el.querySelector('#online').onclick=()=>{const t=el.querySelector('#q').value.trim();t?online.results(box,t):box.textContent='Bitte zuerst einen Suchbegriff eingeben.'};
  const q=el.querySelector('#q'),hits=el.querySelector('#hits');q.value=query;
@@ -54,12 +62,17 @@ async function list(el){
   query=q.value;
   const all=[...own.filter(f=>!f.archived),...base];
   const pool=filter==='own'?all.filter(f=>f.source!=='bls'):filter==='fav'?all.filter(f=>fav.has(f.id)):all;
-  const cat=el.querySelector('#group').value;group=cat;
+  const cat=group;cats();
   let found=filter==='arch'?search(own.filter(f=>f.archived),query):filter==='all'&&!query.trim()?pool.filter(f=>f.source!=='bls'||fav.has(f.id)):search(pool,query);
   if(cat){const inCat=base.filter(f=>f.id[4]===cat&&(filter!=='fav'||fav.has(f.id)));found=filter==='own'||filter==='arch'?[]:query.trim()?search(inCat,query):inCat}
   hits.innerHTML=warn+(found.slice(0,50).map(row).join('')||'<p class="muted">Nichts gefunden. Tippe zum Suchen oder lege ein eigenes Lebensmittel an.</p>')+(found.length>50?`<p class="muted">50 von ${found.length} Treffern. Suche genauer.</p>`:'');
  };
- const sel=el.querySelector('#group');sel.value||=group;sel.onchange=show;
+ function cats(){
+  const c=el.querySelector('#cats'),keys=group&&!top.includes(group)?[group,...top.slice(0,4)]:top;
+  c.innerHTML=keys.map(k=>`<button type="button" data-c="${k}" aria-pressed="${k===group}">${icon(PICS[k])}<span>${SHORT[k]??GROUPS[k]}</span></button>`).join('')+`<button type="button" id="more">${icon('more')}<span>Mehr</span></button>`;
+  c.querySelectorAll('[data-c]').forEach(b=>b.onclick=()=>{group=group===b.dataset.c?'':b.dataset.c;show()});
+  c.querySelector('#more').onclick=()=>sheet('Kategorien',[['','Alle Kategorien'],...Object.entries(GROUPS)].map(([k,t])=>`<button type="button" class="opt" data-k="${k}" aria-pressed="${k===group}">${t}</button>`).join(''),d=>d.querySelectorAll('[data-k]').forEach(b=>b.onclick=()=>{group=b.dataset.k;d.close();show()}));
+ }
  q.oninput=()=>{box.textContent='';show()};
  el.querySelectorAll('[data-f]').forEach(b=>b.onclick=()=>{filter=b.dataset.f;el.querySelectorAll('[data-f]').forEach(x=>x.setAttribute('aria-pressed',x===b));show()});
  show();
