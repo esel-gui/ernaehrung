@@ -18,8 +18,8 @@ function select(s){
  Object.defineProperty(s,'value',{get:()=>proto.get.call(s),set:v=>{proto.set.call(s,v);label()}});
  const name=s.getAttribute('aria-label')||s.closest('label')?.querySelector('span')?.textContent||'Auswahl';
  b.setAttribute('aria-haspopup','dialog');s.hidden=true;s.after(b);label();s.addEventListener('change',label);
- b.onclick=e=>{e.preventDefault();sheet(name,[...s.options].map((o,i)=>`<button type="button" class="opt" data-i="${i}" aria-pressed="${i===s.selectedIndex}">${SPORT[o.textContent]?icon(SPORT[o.textContent]):''}${esc(o.textContent)}</button>`).join(''),d=>
-  d.querySelectorAll('.opt').forEach(x=>x.onclick=()=>{s.selectedIndex=x.dataset.i;d.close();fire(s)}))};
+ b.onclick=e=>{e.preventDefault();sheet(name,[...s.options].map((o,i)=>`<button type="button" class="opt" data-i="${i}" aria-pressed="${i===s.selectedIndex}">${SPORT[o.textContent]?icon(SPORT[o.textContent]):''}<span>${esc(o.textContent)}</span></button>`).join(''),d=>
+  (SPORT[s.options[0]?.textContent]&&d.classList.add('sports'),d.querySelectorAll('.opt')).forEach(x=>x.onclick=()=>{s.selectedIndex=x.dataset.i;d.close();fire(s)}))};
 }
 export function calendar(value,pick){
  let month=new Date((value||iso(new Date()))+'T12:00');month.setDate(1);

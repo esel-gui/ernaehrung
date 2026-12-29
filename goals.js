@@ -1,4 +1,6 @@
 import * as db from './db.js';
+import {prefs,saveName} from './prefs.js';
+import {icon} from './icons.js';
 export const PAL=[[1.2,'Kaum Bewegung, sitzend'],[1.375,'Leicht aktiv'],[1.55,'Mäßig aktiv'],[1.725,'Sehr aktiv'],[1.9,'Extrem aktiv']];
 const MODES={halten:['Gewicht halten',[[0,'']]],abnehmen:['Abnehmen',[[-0.25,'0,25 kg pro Woche'],[-0.5,'0,5 kg pro Woche']]],muskel:['Muskeln aufbauen',[[0.2,'etwa 0,2 kg pro Woche']]],zunehmen:['Zunehmen',[[0.25,'0,25 kg pro Woche'],[0.4,'0,4 kg pro Woche']]]};
 export const PRESETS={'Ausgewogen':[50,20,30],'High Protein':[40,30,30],'Low Carb':[25,30,45],'High Fat':[20,20,60]};
@@ -36,11 +38,14 @@ export function goalFrom(data,date){
 }
 const num=v=>Number(String(v).replace(',','.'));
 export async function form(el){
- const p=(await db.readAll()).settings.find(s=>s.id==='profile')??{sex:'w',pal:1.375,mode:'halten',rate:0,show:true};
+ const data=await db.readAll(),saved=data.settings.find(s=>s.id==='profile'),today=new Date().toLocaleDateString('sv');
+ let latest=data.dayNotes.filter(n=>n.weight).sort((a,b)=>a.id.localeCompare(b.id)).at(-1)?.weight;
+ const p={...(saved??{sex:'w',pal:1.375,mode:'halten',rate:0,show:true}),...(saved&&latest?{weight:latest}:{})};
  const opt=(v,t,c)=>`<option value="${v}"${String(v)===String(c)?' selected':''}>${t}</option>`;
  const inp=(n,t)=>`<label class="row"><span>${t}</span><input name="${n}" inputmode="decimal" value="${String(p[n]??'').replace('.',',')}"></label>`;
  const sel=(n,t,o)=>`<label class="row"><span>${t}</span><select name="${n}">${o}</select></label>`;
- el.innerHTML=`<p><a class="back" href="#einstellungen">‹ Einstellungen</a></p><h1>Profil und Ziel</h1><form novalidate>
+ el.innerHTML=`<p><a class="back" href="#einstellungen">‹ Einstellungen</a></p><div class="hero-meal"><span class="tile">${icon('user')}</span><div><h1>Profil und Ziel</h1><small>Alles an einem Ort</small></div></div><form novalidate class="profile">
+ <label class="row"><span>Name</span><input name="nick" maxlength="40" autocomplete="off" value="${prefs.name.replace(/[&<>"']/g,c=>`&#${c.charCodeAt(0)};`)}"></label>
  ${sel('sex','Geschlecht (für die Formel)',opt('w','weiblich',p.sex)+opt('m','männlich',p.sex))}${inp('age','Alter')}${inp('height','Größe in cm')}${inp('weight','Gewicht in kg')}
  ${sel('pal','Aktivität',PAL.map(([v,t])=>opt(v,t,p.pal)).join(''))}${sel('mode','Ziel',Object.entries(MODES).map(([k,[t]])=>opt(k,t,p.mode)).join(''))}${sel('rate','Tempo','')}${inp('goalWeight','Zielgewicht in kg (optional)')}${inp('manual','Eigenes kcal-Ziel (optional)')}
  <h2>Nährstoffverteilung</h2><p>${Object.keys(PRESETS).map(n=>`<button type="button" class="chip" data-p="${n}">${n}</button>`).join(' ')}</p>
@@ -49,7 +54,7 @@ export async function form(el){
  <label class="row"><span>Aktivitäten zum Tagesziel addieren</span><input type="checkbox" name="addActivity"${p.addActivity!==false?' checked':''}></label>
  <label class="row"><span>Ziel im Tagebuch anzeigen</span><input type="checkbox" name="show"${p.show?' checked':''}></label>
  <p class="muted">Schätzung, die um einige hundert kcal abweichen kann. Nicht geeignet unter 18 Jahren, in Schwangerschaft oder Stillzeit und bei (früherer) Essstörung: Dann bitte ärztlich beraten lassen.</p>
- <label class="row"><span>Nichts davon trifft auf mich zu</span><input type="checkbox" name="ok"${p.id?' checked':''}></label><p id="out" role="status"></p><button>Speichern</button></form>`;
+ <label class="row"><span>Nichts davon trifft auf mich zu</span><input type="checkbox" name="ok"${p.id?' checked':''}></label><p id="out" role="status"></p><button class="primary">${icon('check')}Speichern</button></form>`;
  const f=el.querySelector('form'),x=f.elements,out=t=>el.querySelector('#out').textContent=t;
  const rates=()=>{x.rate.innerHTML=MODES[x.mode.value][1].map(([v,t])=>opt(v,t||'–',p.rate)).join('')};
  rates();x.mode.onchange=rates;
@@ -59,6 +64,7 @@ export async function form(el){
  el.querySelectorAll('[data-p]').forEach(b=>b.onclick=()=>fill(PRESETS[b.dataset.p]));
  f.onsubmit=async e=>{
   e.preventDefault();
+  await saveName(x.nick.value);
   const r={id:'profile',sex:x.sex.value,age:num(x.age.value),height:num(x.height.value),weight:num(x.weight.value),pal:num(x.pal.value),mode:x.mode.value,rate:num(x.rate.value),goalWeight:num(x.goalWeight.value)||null,manual:num(x.manual.value)||null,show:x.show.checked,macros:split(),addActivity:x.addActivity.checked};
   if(!(r.macros.every(v=>v>=0&&v<=100)&&r.macros.reduce((a,b)=>a+b,0)===100))return out('Die Nährstoffverteilung muss zusammen genau 100 % ergeben.');
   if(!x.ok.checked)return out('Der Rechner steht nur zur Verfügung, wenn keiner der genannten Punkte zutrifft.');
@@ -67,7 +73,7 @@ export async function form(el){
   if(r.mode==='abnehmen'&&r.weight/(r.height/100)**2<18.5)return out('Bei Untergewicht schlägt die App kein Abnehmen vor.');
   const c=calc(r);
   if(r.manual&&r.manual<Math.max(1200,c.bmr))return out(`Das eigene Ziel sollte nicht unter deinem Grundumsatz (${c.bmr} kcal) und 1200 kcal liegen.`);
-  try{await db.put('settings',r)}catch(e){return out('Speichern fehlgeschlagen: '+e.message)}
+  try{await db.put('settings',r);if(r.weight!==(latest??saved?.weight)){await db.put('dayNotes',{...(await db.readAll()).dayNotes.find(n=>n.id===today),id:today,weight:r.weight});latest=r.weight}}catch(e){return out('Speichern fehlgeschlagen: '+e.message)}
   out(`Gespeichert. Grundumsatz ${c.bmr}, Verbrauch ${c.tdee}, Tagesziel ${c.kcal} kcal.`+(c.limited?' Auf den Grundumsatz begrenzt, das Tempo wird langsamer sein.':''));
  };
 }

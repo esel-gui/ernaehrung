@@ -1,4 +1,4 @@
-# Übergabe: private Ernährungs-App (Stand v0.20)
+# Übergabe: private Ernährungs-App (Stand v0.21)
 
 ## Auftrag an die nächste Sitzung
 Nur die visuelle Gestaltung überarbeiten. Funktionen, Datenmodell und Backup-Format nicht ohne Zustimmung ändern.
@@ -18,7 +18,7 @@ Sprache Deutsch, sachlich und knapp. Der Nutzer trifft die Entscheidungen. Nicht
 - Nährwerte intern in g bzw. kcal/kJ; unbekannt ist nie 0
 
 ## Offen
-- Gerätetests der neueren Funktionen (vor allem v0.9 bis v0.20) in Safari, iPhone und iPad, sind nicht bestätigt
+- Gerätetests der neueren Funktionen (vor allem v0.9 bis v0.21) in Safari, iPhone und iPad, sind nicht bestätigt
 - Mehrtägiger Alltagstest
 - Fotos `s1.jpg` bis `s9.jpg` für die Rezeptvorschläge
 

@@ -59,7 +59,7 @@ async function day(el,date){
  const list=await meals(date),entry=(await db.readAll()).dayNotes.find(n=>n.id===date)??{id:date};
  const items=list.flatMap(m=>m.items),goal=goalFrom(await db.readAll(),date);
  const cats=await names(list),acts=entry.activities??[],kg=v=>v?fmt(v)+' kg':'Noch nicht eingetragen';
- el.innerHTML=`<div class="title"><div>${greeting()?`<small class="hello">${greeting()}</small>`:''}<h1>Tagebuch</h1></div><a class="arrow" href="${link('meals',date)}" aria-label="Mahlzeiten bearbeiten">✎</a></div>
+ el.innerHTML=`<div class="title"><div>${greeting()?`<small class="hello">${greeting()}</small>`:''}<h1>Tagebuch</h1></div><a class="editbtn" href="${link('meals',date)}">${icon('pen')}<span>Mahlzeiten bearbeiten</span></a></div>
  ${undo?'<p role="status">Eintrag gelöscht. <button id="undo">Rückgängig</button></p>':''}
  ${summary(items,goal,date)}
  ${cats.map((c,n)=>{const m=list.find(m=>m.category===c);const[tile,sub]=mealHead(c,n,m,goal);return`<section class="card">${head(tile,esc(c),sub,`<a class="round" href="${link('add',date,c)}" aria-label="Zu ${esc(c)} hinzufügen">+</a>`)}${m?m.items.map(i=>itemRow(date,c,i)).join(''):''}</section>`}).join('')}
@@ -93,7 +93,7 @@ async function day(el,date){
   if(await save({activities:[...(entry.activities??[]),{id:crypto.randomUUID(),name:x.s.value,minutes:min,kcal:Math.round(kcal)}]}))day(el,date);
  };
  const note=q('#note'),grow=()=>{note.style.height='auto';note.style.height=note.scrollHeight+2+'px'};
- note.oninput=()=>{grow();q('#noteText').textContent=firstLine(note.value);const p=q('.notepic');p.classList.toggle('has',!!note.value.trim());p.classList.remove('writing');p.getBoundingClientRect();p.classList.add('writing');save({text:note.value})};
+ note.oninput=()=>{grow();q('#noteText').textContent=firstLine(note.value);const p=q('.notepic');p.classList.toggle('has',!!note.value.trim());p.classList.add('writing');clearTimeout(note.idle);note.idle=setTimeout(()=>p.classList.remove('writing'),900);save({text:note.value})};
  q('#noteDone').onclick=()=>done('noteBox');
  note.onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();note.blur();done('noteBox')}};
  el.querySelectorAll('[data-open]').forEach(b=>b.onclick=()=>{
@@ -103,10 +103,12 @@ async function day(el,date){
 }
 async function manage(el,date){
  const list=await config(),today_=await meals(date);
- el.innerHTML=`<p><a class="back" href="${link('tagebuch',date)}">‹ Fertig</a></p><h1>Mahlzeiten</h1><p class="muted">Gilt für alle Tage. Beim Entfernen bleiben vorhandene Einträge erhalten.</p>
- ${list.map((c,i)=>`<div class="row"><input data-i="${i}" value="${esc(c)}" maxlength="40" aria-label="Name"> <button data-x="${i}">Entfernen</button></div>`).join('')}
- <form id="new"><p><input name="n" maxlength="40" placeholder="Neue Mahlzeit" required> <button>Hinzufügen</button></p></form><p id="err" role="alert"></p>
- ${today_.length?`<h2>Kopieren</h2><p class="muted">Vom ${nice(date)} auf:</p><input type="date" id="to" value="${today()}">${today_.map(m=>`<div class="row"><span>${esc(m.category)}</span><button data-copy="${esc(m.category)}">Kopieren</button></div>`).join('')}`:''}`;
+ el.innerHTML=`<div class="topbar"><a class="back" href="${link('tagebuch',date)}">‹ Fertig</a></div>
+ <div class="hero-meal"><span class="tile">${icon('pen')}</span><div><h1>Mahlzeiten bearbeiten</h1><small>Umbenennen, hinzufügen oder entfernen</small></div></div>
+ <p class="muted">Änderungen gelten für alle Tage. Beim Entfernen bleiben vorhandene Einträge erhalten.</p>
+ ${list.map((c,i)=>`<section class="card mealedit"><span class="tile t${i%4}">${icon(mealIcon(c))}</span><label class="grow"><small>Name antippen zum Ändern</small><input data-i="${i}" value="${esc(c)}" maxlength="40"></label><button type="button" class="round" data-x="${i}" aria-label="${esc(c)} entfernen">${icon('trash')}</button></section>`).join('')}
+ <form id="new" class="card"><h2>Neue Mahlzeit</h2><div class="searchrow"><input name="n" maxlength="40" placeholder="z. B. Spätsnack" aria-label="Name der neuen Mahlzeit" required><button>${icon('plus')}Hinzufügen</button></div></form><p id="err" role="alert"></p>
+ ${today_.length?`<section class="card"><h2>Einträge kopieren</h2><p class="muted">Vom ${nice(date)} auf diesen Tag:</p><input type="date" id="to" value="${today()}">${today_.map(m=>`<div class="row"><span>${esc(m.category)}</span><button type="button" data-copy="${esc(m.category)}">${icon('copy')}Kopieren</button></div>`).join('')}</section>`:''}`;
  const err=t=>el.querySelector('#err').textContent=t;
  const store=l=>db.put('settings',{id:'meals',list:l});
  const guard=fn=>async e=>{e?.preventDefault?.();try{await fn(e)}catch(x){err('Speichern fehlgeschlagen: '+x.message)}};

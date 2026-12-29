@@ -8,7 +8,7 @@ const arr=(v,test)=>Array.isArray(v)&&v.every(test);
 const unit=u=>Object.hasOwn(UNITS,u);
 const dayNote=r=>opt(r.weight,num)&&opt(r.water,num)&&opt(r.text,str)&&opt(r.activities,v=>arr(v,a=>obj(a)&&str(a.id)&&str(a.name)&&num(a.kcal)&&opt(a.minutes,num)));
 const setting=r=>{
- if(r.id==='prefs')return opt(r.name,str)&&opt(r.accent,v=>/^#[0-9a-f]{6}$/i.test(v))&&opt(r.motion,v=>typeof v==='boolean');
+ if(r.id==='prefs')return opt(r.name,str)&&opt(r.accent,v=>/^#[0-9a-f]{6}$/i.test(v))&&opt(r.motion,v=>typeof v==='boolean')&&opt(r.theme,v=>['auto','light','dark'].includes(v));
  if(r.id==='profile')return['age','height','weight','pal'].every(k=>num(r[k]))&&Number.isFinite(r.rate)&&opt(r.goalWeight,num)&&opt(r.manual,num)&&opt(r.macros,v=>v.length===3&&arr(v,num));
  if(r.id==='meals')return arr(r.list,str)&&r.list.length>0;
  if(r.id==='favorites'||r.id==='trends')return arr(r.ids,str);

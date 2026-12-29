@@ -9,11 +9,12 @@ import * as trends from './trends.js';
 import * as recipes from './recipes.js';
 import * as diary from './diary.js';
 import * as scanner from './scanner.js';
-const VERSION='0.20';
+const VERSION='0.21';
 const $=id=>document.getElementById(id);
 const pages={
  tagebuch:['Tagebuch'],lebensmittel:['Lebensmittel','Essen'],rezepte:['Rezepte'],trends:['Trends'],einstellungen:['Einstellungen','Mehr']};
-$('nav').innerHTML=Object.entries(pages).map(([k,[t,s=t]])=>`<a href="#${k}" aria-label="${t}">${s}</a>`).join('');
+const NAV={tagebuch:'diary',lebensmittel:'apple',rezepte:'book',trends:'trend',einstellungen:'gear'};
+$('nav').innerHTML='<i class="pill" aria-hidden="true"></i>'+Object.entries(pages).map(([k,[t,l=t]])=>`<a href="#${k}" aria-label="${t}">${icon(NAV[k])}<span>${l}</span></a>`).join('');
 
 const empty=t=>`<p class="muted">${t}</p>`;
 const views={
@@ -23,8 +24,7 @@ const views={
  einstellungen:()=>{
   const head=(i,t,sub)=>`<div class="head"><span class="tile">${icon(i)}</span><div class="grow"><h2>${t}</h2><small>${sub}</small></div><span aria-hidden="true">›</span></div>`;
   const cols=id=>`<div class="cols" id="${id}"></div>`;
-  return`<div id="me"></div><a class="card setting" href="#ziel">${head('user','Profil und Kalorienziel','Angaben und Ziel bearbeiten')}${cols('c-profile')}</a>
-  <details class="card setting"><summary>${head('save','Datensicherung','Backup exportieren und importieren')}${cols('c-data')}</summary><p class="muted">Backups sind unverschlüsselt und enthalten auch Gewicht und Profil.</p><p><button id="export">Backup exportieren</button> <button id="import">Backup importieren</button></p><input type="file" id="file" accept=".json,application/json" hidden><div id="msg" role="status"></div></details>
+  return`<div id="me"></div><details class="card setting"><summary>${head('save','Datensicherung','Backup exportieren und importieren')}${cols('c-data')}</summary><p class="muted">Backups sind unverschlüsselt und enthalten auch Gewicht und Profil.</p><p><button id="export">Backup exportieren</button> <button id="import">Backup importieren</button></p><input type="file" id="file" accept=".json,application/json" hidden><div id="msg" role="status"></div></details>
   <details class="card setting"><summary>${head('shield','Datenschutz','Kein Konto, Daten auf diesem Gerät')}</summary>${[['phone','Dein Gerät','Alle Einträge bleiben hier. Es gibt kein Konto.'],['globe','Open Food Facts','Erhält nur Suchbegriffe und Barcodes, dazu wie jede Website deine IP-Adresse.'],['info','GitHub Pages','Liefert die App aus und kann Zugriffe protokollieren.'],['save','Backups','Unverschlüsselt, mit Gewicht und Profil.']].map(([i,t,x])=>`<div class="fact"><span class="tile">${icon(i)}</span><div><b>${t}</b><small>${x}</small></div></div>`).join('')}</details>
   <details class="card setting"><summary>${head('info','Über die App','Version, Diagnose, Quellen')}</summary><div class="facts">${[['Version',VERSION],['Start','d-start'],['Offline bereit','d-sw'],['Speicher dauerhaft','d-store']].map(([a,b])=>`<div><small>${a}</small><b ${b.startsWith('d-')?`id="${b}">prüfe …`:'>'+b}</b></div>`).join('')}</div><p class="muted">Grundlebensmittel: Max Rubner-Institut (2025), Bundeslebensmittelschlüssel 4.0, CC BY 4.0.</p></details>`;
  }
@@ -36,6 +36,7 @@ async function diagnose(){
  const p=await navigator.storage?.persisted?.();
  set('d-store',p===undefined?'unbekannt':p?'ja':'nein');
 }
+let lastKey;
 function render(){
  scanner.stop();
  const [page,...args]=location.hash.slice(1).split('/').map(decodeURIComponent);
@@ -45,6 +46,8 @@ function render(){
  const key=isRecipe?'rezepte':isFood?'lebensmittel':isDiary?'tagebuch':page==='ziel'?'einstellungen':views[page]?page:'tagebuch';
  $('main').innerHTML=isFood||['rezepte','tagebuch','trends'].includes(key)||page==='ziel'?'':`<h1>${pages[key][0]}</h1>${views[key]()}`;
  document.querySelectorAll('nav a').forEach(a=>a.hash==='#'+key?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current'));
+ $('nav').style.setProperty('--i',Object.keys(pages).indexOf(key));
+ if(key!==lastKey){lastKey=key;const m=$('main');m.classList.remove('enter');void m.offsetWidth;m.classList.add('enter')}
  if(!isFood&&!['add','entry','recipe','redit'].includes(page))diary.clearTarget();
  scrollTo(0,0);
  if(isFood||['rezepte','tagebuch','trends'].includes(key)||page==='ziel'){
@@ -60,8 +63,7 @@ function setup(){
  const guard=fn=>async e=>{try{await fn(e)}catch(x){say(x.name==='QuotaExceededError'?'Nicht genug Speicherplatz. Bitte Platz schaffen und erneut versuchen.':'Fehler: '+x.message)}};
  const counts=async()=>{const d=await db.readAll();const cols=(id,l)=>{if($(id))$(id).innerHTML=l.map(([v,n])=>`<div><small>${n}</small><b>${v}</b></div>`).join('')};
   cols('c-data',[[d.meals.length,'Mahlzeiten'],[d.recipes.length,'Rezepte'],[d.foods.length,'Eigene']]);
-  const p=d.settings.find(s=>s.id==='profile'),w=d.dayNotes.filter(n=>n.weight).sort((a,b)=>a.id.localeCompare(b.id)).at(-1)?.weight??p?.weight,kg=v=>v?v.toLocaleString('de-DE')+' kg':'–';
-  cols('c-profile',[[p?({abnehmen:'Abnehmen',halten:'Halten',zunehmen:'Zunehmen',muskel:'Muskeln'}[p.mode]??p.mode):'–','Modus'],[kg(w),'Gewicht'],[kg(p?.goalWeight),'Ziel']])};
+};
  guard(counts)();
  $('export').onclick=guard(async()=>{
   const name=`ernaehrung-backup-${new Date().toLocaleDateString('sv')}.json`;

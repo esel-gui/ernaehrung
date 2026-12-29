@@ -71,7 +71,7 @@ async function list(el){
   const c=el.querySelector('#cats'),keys=group&&!top.includes(group)?[group,...top.slice(0,4)]:top;
   c.innerHTML=keys.map(k=>`<button type="button" data-c="${k}" aria-pressed="${k===group}">${icon(PICS[k])}<span>${SHORT[k]??GROUPS[k]}</span></button>`).join('')+`<button type="button" id="more">${icon('more')}<span>Mehr</span></button>`;
   c.querySelectorAll('[data-c]').forEach(b=>b.onclick=()=>{group=group===b.dataset.c?'':b.dataset.c;show()});
-  c.querySelector('#more').onclick=()=>sheet('Kategorien',[['','Alle Kategorien'],...Object.entries(GROUPS)].map(([k,t])=>`<button type="button" class="opt" data-k="${k}" aria-pressed="${k===group}">${t}</button>`).join(''),d=>d.querySelectorAll('[data-k]').forEach(b=>b.onclick=()=>{group=b.dataset.k;d.close();show()}));
+  c.querySelector('#more').onclick=()=>sheet('Kategorien',[['','Alle Kategorien'],...Object.entries(GROUPS)].map(([k,t])=>`<button type="button" class="opt" data-k="${k}" aria-pressed="${k===group}">${icon(PICS[k]??'more')}<span>${t}</span></button>`).join(''),d=>d.querySelectorAll('[data-k]').forEach(b=>b.onclick=()=>{group=b.dataset.k;d.close();show()}));
  }
  q.oninput=()=>{box.textContent='';show()};
  el.querySelectorAll('[data-f]').forEach(b=>b.onclick=()=>{filter=b.dataset.f;el.querySelectorAll('[data-f]').forEach(x=>x.setAttribute('aria-pressed',x===b));show()});
