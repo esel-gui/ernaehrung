@@ -82,7 +82,7 @@ export const find=async(id,own)=>id.startsWith('recipe-')?(await db.readAll()).r
 async function detail(el,id){
  const {own,fav}=await load(),f=await find(id,own);
  if(!f){el.innerHTML='<p>Lebensmittel nicht gefunden.</p>';return}
- el.innerHTML=`<p><a href="#lebensmittel">‹ Lebensmittel</a></p><h1>${esc(f.name)}</h1><p class="muted">${esc([f.brand,f.category].filter(Boolean).join(', '))}</p>
+ el.innerHTML=`<p><a class="back" href="#lebensmittel">‹ Lebensmittel</a></p><h1>${esc(f.name)}</h1><p class="muted">${esc([f.brand,f.category].filter(Boolean).join(', '))}</p>
  <p><a class="btn" id="eat">Ins Tagebuch</a></p>
  <p><button id="fav" aria-pressed="${fav.has(id)}"></button> <a class="btn" href="#edit/${encodeURIComponent(id)}">${f.source==='bls'?'Als eigenes kopieren':'Bearbeiten'}</a>${f.source==='bls'?'':` <button id="arch">${f.archived?'Wiederherstellen':'Archivieren'}</button>`}</p>
  <label>Menge in ${f.referenceUnit} <input id="amount" inputmode="decimal" value="100"></label><div id="values"></div>

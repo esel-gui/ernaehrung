@@ -1,4 +1,4 @@
-# Übergabe: private Ernährungs-App (Stand v0.17)
+# Übergabe: private Ernährungs-App (Stand v0.20)
 
 ## Auftrag an die nächste Sitzung
 Nur die visuelle Gestaltung überarbeiten. Funktionen, Datenmodell und Backup-Format nicht ohne Zustimmung ändern.
@@ -18,7 +18,7 @@ Sprache Deutsch, sachlich und knapp. Der Nutzer trifft die Entscheidungen. Nicht
 - Nährwerte intern in g bzw. kcal/kJ; unbekannt ist nie 0
 
 ## Offen
-- Gerätetests der neueren Funktionen (vor allem v0.9 bis v0.17) in Safari, iPhone und iPad, sind nicht bestätigt
+- Gerätetests der neueren Funktionen (vor allem v0.9 bis v0.20) in Safari, iPhone und iPad, sind nicht bestätigt
 - Mehrtägiger Alltagstest
 - Fotos `s1.jpg` bis `s9.jpg` für die Rezeptvorschläge
 
@@ -29,4 +29,4 @@ Sprache Deutsch, sachlich und knapp. Der Nutzer trifft die Entscheidungen. Nicht
 - Textsuche von Open Food Facts kann zeitweise ausfallen (Fehler 503)
 
 Gestaltung (Entwurf „Tagebuch-Entwurf“, abgestimmt am 28.12.2026): Farben warm (hell W2, dunkel N2), Tagebuch umgesetzt in v0.16.
-v0.17: alle fünf Hauptseiten, eigene Menüs (ui.js), Symbole (icons.js). Als Nächstes: Rückmeldung zum Design; Unterseiten (Details, Formulare) sind nur farblich angepasst.
+v0.19: Akzentfarbe frei wählbar (prefs.js, Datensatz settings/prefs), Name, Profil bearbeiten, Animationen-Schalter. Yazio-Screenshots liegen vor; v0.20: Richtwert je Mahlzeit umgesetzt (Variante A). Wunsch: neue Vorschläge und neu Eingebautes als Bild zeigen.

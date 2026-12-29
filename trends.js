@@ -1,14 +1,15 @@
 import * as db from './db.js';
 import {scale,sum} from './nutrition.js';
 import {goalFrom} from './goals.js';
-import {medal,trophy} from './icons.js';
+import {medal,trophy,icon} from './icons.js';
+import {sheet} from './ui.js';
 let days=7,month=new Date().toLocaleDateString('sv').slice(0,7);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>`&#${c.charCodeAt(0)};`);
 function calendar(data){
  const [y,m]=month.split('-').map(Number),pad=(new Date(y,m-1,1).getDay()+6)%7,len=new Date(y,m,0).getDate();
  const logged=new Set(data.meals.filter(x=>x.items.length).map(x=>x.date));
- const cells=['Mo','Di','Mi','Do','Fr','Sa','So'].map(d=>`<small>${d}</small>`).join('')+'<span></span>'.repeat(pad)+Array.from({length:len},(_,i)=>{const d=month+'-'+String(i+1).padStart(2,'0');return`<a href="#tagebuch/${d}" class="${logged.has(d)?'on':''}"${logged.has(d)?' aria-label="'+(i+1)+', Einträge vorhanden"':''}>${i+1}</a>`}).join('');
- return`<section class="card"><div class="row"><button data-mo="-1" aria-label="Voriger Monat">‹</button><b>${new Date(y,m-1,1).toLocaleDateString('de-DE',{month:'long',year:'numeric'})}</b><button data-mo="1" aria-label="Nächster Monat">›</button></div><div class="cal">${cells}</div></section>`;
+ const cells=['Mo','Di','Mi','Do','Fr','Sa','So'].map(d=>`<small>${d}</small>`).join('')+'<span></span>'.repeat(pad)+Array.from({length:len},(_,i)=>{const d=month+'-'+String(i+1).padStart(2,'0');return`<a href="#tagebuch/${d}" class="${logged.has(d)?'on':''}${d===new Date().toLocaleDateString('sv')?' today':''}"${logged.has(d)?' aria-label="'+(i+1)+', Einträge vorhanden"':''}>${i+1}</a>`}).join('');
+ return`<section class="card"><div class="daynav"><button class="round" data-mo="-1" aria-label="Voriger Monat">‹</button><b>${new Date(y,m-1,1).toLocaleDateString('de-DE',{month:'long',year:'numeric'})}</b><button class="round" data-mo="1" aria-label="Nächster Monat">›</button></div><div class="cal">${cells}</div></section>`;
 }
 function frequent(data,recipe){
  const n=new Map();
@@ -43,13 +44,17 @@ export async function show(el){
  const week=days===7?`<div class="weekdays">${dates.map(d=>`<span>${new Date(d+'T12:00').toLocaleDateString('de-DE',{weekday:'short'})}</span>`).join('')}</div>`:'';
  el.innerHTML=`<h1>Trends</h1><p class="chips">${[7,30,90].map(n=>`<button class="chip" data-n="${n}" aria-pressed="${n===days}">${n} Tage</button>`).join('')}</p>
  <div class="tiles">${['kcal','protein','carbs','fat'].map(k=>`<section class="card"><small>Ø ${M[k][0]}</small><b>${value(M[k])}</b></section>`).join('')}</div><p class="muted">Nur Tage mit Einträgen.${goal?.show?` Basisziel: ${goal.kcal} kcal.`:''}</p>
+ <button type="button" id="pickCharts" class="soft">${icon('plus')}Diagramme auswählen</button>
  ${sel.filter(k=>M[k]).map(k=>`<section class="card"><h2>${M[k][0]}</h2><p class="muted">Ø ${value(M[k])}</p>${chart(M[k][2],M[k][0],k==='weight',k==='weight'?target:null)}${week}${k==='weight'&&target?`<p class="muted">Gestrichelt: Zielgewicht ${f(target)} kg</p>`:''}</section>`).join('')}
- <details class="card pick"><summary>Diagramme auswählen</summary>${Object.entries(M).map(([k,[t]])=>`<label class="row"><span>${t}</span><input type="checkbox" data-m="${k}"${sel.includes(k)?' checked':''}></label>`).join('')}</details>
  ${calendar(data)}${frequent(data,false)}${frequent(data,true)}
  <p class="muted">Fehlende Nährwertangaben können Mittelwerte senken.</p>`;
  el.querySelectorAll('[data-mo]').forEach(b=>b.onclick=()=>{const [y,m]=month.split('-').map(Number);month=new Date(y,m-1+Number(b.dataset.mo),1).toLocaleDateString('sv').slice(0,7);show(el)});
- el.querySelectorAll('[data-m]').forEach(c=>c.onchange=async()=>{
-  await db.put('settings',{id:'trends',ids:[...el.querySelectorAll('[data-m]:checked')].map(x=>x.dataset.m)});await show(el);el.querySelector('details.pick').open=true;
- });
+ el.querySelector('#pickCharts').onclick=()=>{
+  const now=new Set(sel);
+  const d=sheet('Diagramme',`<div class="toggles">${Object.entries(M).map(([k,[t]])=>`<button type="button" class="chip" data-m="${k}" aria-pressed="${now.has(k)}">${t}</button>`).join('')}</div><button type="button" class="primary" data-ok>Übernehmen</button>`,d=>{
+   d.querySelectorAll('[data-m]').forEach(b=>b.onclick=()=>{const k=b.dataset.m;now.has(k)?now.delete(k):now.add(k);b.setAttribute('aria-pressed',now.has(k))});
+   d.querySelector('[data-ok]').onclick=async()=>{await db.put('settings',{id:'trends',ids:Object.keys(M).filter(k=>now.has(k))});d.close();show(el)};
+  });
+ };
  el.querySelectorAll('[data-n]').forEach(b=>b.onclick=()=>{days=Number(b.dataset.n);show(el)});
 }

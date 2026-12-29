@@ -1,3 +1,7 @@
+import * as online from './online.js';
+import {sheet} from './ui.js';
+import {icon} from './icons.js';
+import {greeting} from './prefs.js';
 import * as db from './db.js';
 import {goalFrom,SPORTS,burn} from './goals.js';
 import {load,find,all,search,esc,fmt,nutrientRows} from './foods.js';
@@ -44,21 +48,26 @@ function summary(items,goal,date){
 const svg=p=>`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${p}"/></svg>`;
 const head=(tile,title,sub,end)=>`<div class="head">${tile}<div class="grow"><h2>${title}</h2><small>${sub}</small></div>${end}</div>`;
 const toggle=(id,label,sign)=>`<button type="button" class="round" data-open="${id}" aria-controls="${id}" aria-expanded="false" aria-label="${label}">${sign}</button>`;
-const glasses=ml=>{const full=Math.floor(ml/250),n=Math.max(8,full+1);return Array.from({length:n},(_,i)=>`<button type="button" class="glass${i<full?' full':''}" data-g="${i}" aria-pressed="${i<full}" aria-label="Glas ${i+1}, 250 ml"><i></i></button>`).join('')};
-const firstLine=t=>(t??'').trim().split('\n')[0]||'Noch leer';
+const SPORT_ICON={Gehen:'walk',Wandern:'hike',Joggen:'run',Radfahren:'bike',Schwimmen:'swim',Krafttraining:'gym',Yoga:'yoga'};
+const GLASS='M5 3h30l-4 44q-.3 3-3.5 3h-15q-3.200 0-3.500-3z';
+const glasses=ml=>{const full=Math.floor(ml/250);return Array.from({length:full+1},(_,i)=>`<button type="button" class="glass${i<full?' full':''}" data-g="${i}" aria-pressed="${i<full}" aria-label="${i<full?'Glas '+(i+1)+', 250 ml':'Nächstes Glas füllen'}"><svg viewBox="0 0 40 52" aria-hidden="true"><clipPath id="gl${i}"><path d="${GLASS}"/></clipPath><g clip-path="url(#gl${i})"><g class="water"><path class="back-wave" d="M-40 13q10 5 20 0t20 0t20 0t20 0V54H-40z"/><path class="wave" d="M-40 14q10-5 20 0t20 0t20 0t20 0V54H-40z"/></g></g><path class="rim" d="${GLASS}"/><path class="shine" d="M11 9l2.500 34"/>${i<full?'':'<path class="rim" d="M20 22v12M14 28h12"/>'}</svg></button>`).join('')};
+const angle=v=>v?Math.round(Math.min(1,Math.max(0,(v-40)/110))*180-90):-90;
+const dial=v=>`<svg class="dial" viewBox="0 0 48 34" aria-hidden="true"><path class="arc" d="M5 29a19 19 0 0138 0"/><path class="ticks" d="M8 19l3 2M15 12l2 3M24 10v3M33 12l-2 3M40 19l-3 2"/><path class="needle" style="transform:rotate(${angle(v)}deg)" d="M24 29V14"/><circle cx="24" cy="29" r="2.500"/></svg>`;
+const notePic=has=>`<svg class="notepic${has?' has':''}" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h11v18H5z"/><path class="line" d="M8 8h5"/><path class="line" d="M8 12h5"/><path class="line" d="M8 16h3"/><path class="pencil" d="M14 17l1-3 5-5 2 2-5 5z"/></svg>`;
+const firstLine=t=>(t??'').trim().split('\n')[0]||'Wie war dein Tag?';
 async function day(el,date){
  const list=await meals(date),entry=(await db.readAll()).dayNotes.find(n=>n.id===date)??{id:date};
  const items=list.flatMap(m=>m.items),goal=goalFrom(await db.readAll(),date);
  const cats=await names(list),acts=entry.activities??[],kg=v=>v?fmt(v)+' kg':'Noch nicht eingetragen';
- el.innerHTML=`<div class="title"><h1>Tagebuch</h1><a class="arrow" href="${link('meals',date)}" aria-label="Mahlzeiten bearbeiten">✎</a></div>
+ el.innerHTML=`<div class="title"><div>${greeting()?`<small class="hello">${greeting()}</small>`:''}<h1>Tagebuch</h1></div><a class="arrow" href="${link('meals',date)}" aria-label="Mahlzeiten bearbeiten">✎</a></div>
  ${undo?'<p role="status">Eintrag gelöscht. <button id="undo">Rückgängig</button></p>':''}
  ${summary(items,goal,date)}
- ${cats.map((c,n)=>{const m=list.find(m=>m.category===c);return`<section class="card">${head(`<span class="tile t${n%4}" aria-hidden="true">${esc([...c][0]??'')}</span>`,esc(c),m?kcal(sum(m.items.map(calc))):'Noch leer',`<a class="round" href="${link('add',date,c)}" aria-label="Zu ${esc(c)} hinzufügen">+</a>`)}${m?m.items.map(i=>itemRow(date,c,i)).join(''):''}</section>`}).join('')}
- <section class="card">${head('','Aktivitäten',acts.length?fmt(acts.reduce((s,a)=>s+a.kcal,0))+' kcal':'Noch keine',toggle('act','Aktivität eintragen','+'))}${acts.map(a=>`<div class="row"><span>${esc(a.name)} <span class="muted">${a.minutes?a.minutes+' min':''}</span></span><span>${fmt(a.kcal)} kcal <button class="round" data-a="${esc(a.id)}" aria-label="${esc(a.name)} löschen">×</button></span></div>`).join('')}
+ ${cats.map((c,n)=>{const m=list.find(m=>m.category===c);const[tile,sub]=mealHead(c,n,m,goal);return`<section class="card">${head(tile,esc(c),sub,`<a class="round" href="${link('add',date,c)}" aria-label="Zu ${esc(c)} hinzufügen">+</a>`)}${m?m.items.map(i=>itemRow(date,c,i)).join(''):''}</section>`}).join('')}
+ <section class="card">${head('','Aktivitäten',acts.length?fmt(acts.reduce((s,a)=>s+a.kcal,0))+' kcal':'Noch keine',toggle('act','Aktivität eintragen','+'))}${acts.map(a=>`<div class="row"><span class="sport">${icon(SPORT_ICON[a.name]??'dots')}${esc(a.name)} <span class="muted">${a.minutes?a.minutes+' min':''}</span></span><span>${fmt(a.kcal)} kcal <button class="round" data-a="${esc(a.id)}" aria-label="${esc(a.name)} löschen">×</button></span></div>`).join('')}
  <form id="act" class="fold" hidden><select name="s" aria-label="Sportart">${Object.keys(SPORTS).map(n=>`<option>${n}</option>`).join('')}<option>Sonstiges</option></select><input name="min" inputmode="numeric" placeholder="Minuten" aria-label="Minuten"><input name="kcal" inputmode="numeric" placeholder="kcal (optional)" aria-label="Verbrannte Kalorien"><button>Eintragen</button></form></section>
  <section class="card">${head('','Wasser',`<span id="water">${fmt(entry.water??0)} ml</span>`,'<button class="round" data-w="-250" aria-label="250 ml Wasser abziehen">−</button><button class="round wide-btn" data-w="250">+250 ml</button>')}<div class="glasses" id="glasses">${glasses(entry.water??0)}</div></section>
- <section class="card">${head(`<span class="tile scale">${svg('M4 4h16v16H4zM8 10a6 6 0 018 0M12 12l2-3')}<small id="scaleVal">${entry.weight?fmt(entry.weight):''}</small></span>`,'Gewicht',`<span id="weightText">${kg(entry.weight)}</span>`,toggle('weightBox','Gewicht eintragen',entry.weight?'✎':'+'))}<form id="weightBox" class="fold" hidden novalidate><input id="weight" inputmode="decimal" enterkeyhint="done" aria-label="Gewicht in kg" placeholder="kg" value="${String(entry.weight??'').replace('.',',')}"><button>Speichern</button></form></section>
- <section class="card">${head(`<span class="tile">${svg('M5 19l1-4L16 5l3 3L9 18zM14 7l3 3')}</span>`,'Tagesnotiz',`<span id="noteText" class="clip">${esc(firstLine(entry.text))}</span>`,toggle('noteBox','Notiz schreiben','✎'))}<div id="noteBox" class="fold" hidden><textarea id="note" rows="2" enterkeyhint="done" aria-label="Tagesnotiz">${esc(entry.text??'')}</textarea><button type="button" id="noteDone">Fertig</button></div></section>
+ <section class="card">${head(`<span class="tile scale" id="dial">${dial(entry.weight)}</span>`,'Gewicht',`<span id="weightText">${kg(entry.weight)}</span>`,toggle('weightBox','Gewicht eintragen',entry.weight?'✎':'+'))}<form id="weightBox" class="fold" hidden novalidate><input id="weight" inputmode="decimal" enterkeyhint="done" aria-label="Gewicht in kg" placeholder="kg" value="${String(entry.weight??'').replace('.',',')}"><button type="button" class="round" data-step="-0.1" aria-label="0,1 kg weniger">−</button><button type="button" class="round" data-step="0.1" aria-label="0,1 kg mehr">+</button><button>Speichern</button></form></section>
+ <section class="card">${head(`<span class="tile" id="pen">${notePic(entry.text?.trim())}</span>`,'Tagesnotiz',`<span id="noteText" class="clip">${esc(firstLine(entry.text))}</span>`,toggle('noteBox','Notiz schreiben','✎'))}<div id="noteBox" class="fold" hidden><textarea id="note" rows="2" enterkeyhint="done" aria-label="Tagesnotiz">${esc(entry.text??'')}</textarea><button type="button" id="noteDone">Fertig</button></div></section>
  <p id="status" class="toast" role="status"></p>`;
  const q=s=>el.querySelector(s);
  q('#date').onchange=e=>{if(e.target.value)location.hash=link('tagebuch',e.target.value)};
@@ -67,8 +76,14 @@ async function day(el,date){
  const water=async ml=>{const before=Math.floor((entry.water??0)/250);if(!await save({water:Math.max(0,ml)}))return;q('#water').textContent=fmt(entry.water)+' ml';q('#glasses').innerHTML=glasses(entry.water);q('#glasses').querySelectorAll('.full').forEach((g,i)=>{if(i>=before)g.classList.add('new')});wireGlasses()};
  const wireGlasses=()=>el.querySelectorAll('[data-g]').forEach(g=>g.onclick=()=>{const i=Number(g.dataset.g);water(g.classList.contains('full')&&i===Math.floor(entry.water/250)-1?i*250:(i+1)*250)});
  el.querySelectorAll('[data-w]').forEach(b=>b.onclick=()=>water((entry.water??0)+Number(b.dataset.w)));wireGlasses();
- const done=id=>{const box=q('#'+id),card=box.closest('.card');box.hidden=true;card.querySelector('[data-open]').setAttribute('aria-expanded',false);card.classList.remove('pop');void card.offsetWidth;card.classList.add('pop')};
- q('#weightBox').onsubmit=async e=>{e.preventDefault();const t=q('#weight').value.trim(),v=Number(t.replace(',','.'));if(t&&!(v>=20&&v<=400)){q('#status').textContent='Bitte ein Gewicht zwischen 20 und 400 kg eingeben.';return}if(await save({weight:t?v:undefined})){q('#weightText').textContent=kg(entry.weight);q('#scaleVal').textContent=entry.weight?fmt(entry.weight):'';done('weightBox');q('#status').textContent='Gewicht gespeichert.';setTimeout(()=>{if(q('#status'))q('#status').textContent=''},2500)}};
+ const done=id=>{const box=q('#'+id),card=box.closest('.card');box.hidden=true;card.querySelector('[data-open]').setAttribute('aria-expanded',false)};
+ el.querySelectorAll('[data-step]').forEach(b=>b.onclick=async()=>{
+  const all=(await db.readAll()).dayNotes.filter(n=>n.weight&&n.id<=date).sort((a,c)=>a.id.localeCompare(c.id));
+  const now=Number(q('#weight').value.trim().replace(',','.'))||all.at(-1)?.weight;
+  if(!now){q('#status').textContent='Bitte zuerst ein Gewicht eintippen.';return}
+  q('#weight').value=String(Math.round((now+Number(b.dataset.step))*10)/10).replace('.',',');
+ });
+ q('#weightBox').onsubmit=async e=>{e.preventDefault();const t=q('#weight').value.trim(),v=Number(t.replace(',','.'));if(t&&!(v>=20&&v<=400)){q('#status').textContent='Bitte ein Gewicht zwischen 20 und 400 kg eingeben.';return}if(await save({weight:t?v:undefined})){q('#weightText').textContent=kg(entry.weight);done('weightBox');q('.needle').style.transform=`rotate(${angle(entry.weight)}deg)`;q('#status').textContent='Gewicht gespeichert.';setTimeout(()=>{if(q('#status'))q('#status').textContent=''},2500)}};
  el.querySelectorAll('[data-a]').forEach(b=>b.onclick=async()=>{if(await save({activities:entry.activities.filter(a=>a.id!==b.dataset.a)}))day(el,date)});
  q('#act').onsubmit=async e=>{
   e.preventDefault();const x=e.target.elements,min=Number(x.min.value)||0,data=await db.readAll();
@@ -78,7 +93,7 @@ async function day(el,date){
   if(await save({activities:[...(entry.activities??[]),{id:crypto.randomUUID(),name:x.s.value,minutes:min,kcal:Math.round(kcal)}]}))day(el,date);
  };
  const note=q('#note'),grow=()=>{note.style.height='auto';note.style.height=note.scrollHeight+2+'px'};
- note.oninput=()=>{grow();q('#noteText').textContent=firstLine(note.value);save({text:note.value})};
+ note.oninput=()=>{grow();q('#noteText').textContent=firstLine(note.value);const p=q('.notepic');p.classList.toggle('has',!!note.value.trim());p.classList.remove('writing');p.getBoundingClientRect();p.classList.add('writing');save({text:note.value})};
  q('#noteDone').onclick=()=>done('noteBox');
  note.onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();note.blur();done('noteBox')}};
  el.querySelectorAll('[data-open]').forEach(b=>b.onclick=()=>{
@@ -88,7 +103,7 @@ async function day(el,date){
 }
 async function manage(el,date){
  const list=await config(),today_=await meals(date);
- el.innerHTML=`<p><a href="${link('tagebuch',date)}">‹ Fertig</a></p><h1>Mahlzeiten</h1><p class="muted">Gilt für alle Tage. Beim Entfernen bleiben vorhandene Einträge erhalten.</p>
+ el.innerHTML=`<p><a class="back" href="${link('tagebuch',date)}">‹ Fertig</a></p><h1>Mahlzeiten</h1><p class="muted">Gilt für alle Tage. Beim Entfernen bleiben vorhandene Einträge erhalten.</p>
  ${list.map((c,i)=>`<div class="row"><input data-i="${i}" value="${esc(c)}" maxlength="40" aria-label="Name"> <button data-x="${i}">Entfernen</button></div>`).join('')}
  <form id="new"><p><input name="n" maxlength="40" placeholder="Neue Mahlzeit" required> <button>Hinzufügen</button></p></form><p id="err" role="alert"></p>
  ${today_.length?`<h2>Kopieren</h2><p class="muted">Vom ${nice(date)} auf:</p><input type="date" id="to" value="${today()}">${today_.map(m=>`<div class="row"><span>${esc(m.category)}</span><button data-copy="${esc(m.category)}">Kopieren</button></div>`).join('')}`:''}`;
@@ -122,19 +137,50 @@ async function recent(){
  const items=(await db.readAll()).meals.flatMap(m=>m.items).sort((a,b)=>b.createdAt.localeCompare(a.createdAt));
  return[...new Map(items.reverse().map(i=>[i.foodId,i])).values()].reverse();
 }
+const mealIcon=c=>/früh/i.test(c)?'sunrise':/mittag/i.test(c)?'sun':/abend/i.test(c)?'moon':'apple';
+// Richtwerte je Mahlzeit, Anteil am Tagesziel ohne Aktivität
+const SHARE=[[/früh/i,.3],[/mittag/i,.4],[/abend/i,.25],[/snack/i,.05]];
+function mealHead(c,n,m,goal){
+ const share=goal?.show&&SHARE.find(([r])=>r.test(c))?.[1],eat=m?sum(m.items.map(calc)).kcal?.value??0:0;
+ const target=share?Math.round((goal.kcal-(goal.extra??0))*share/10)*10:0,pic=icon(mealIcon(c));
+ const tile=target?`<span class="mring t${n%4}" style="--p:${Math.min(100,eat/target*100)}" aria-hidden="true"><span>${pic}</span></span>`:`<span class="tile t${n%4}">${pic}</span>`;
+ return[tile,target?`${fmt(Math.round(eat))} / ${fmt(target)} kcal`:m?kcal(sum(m.items.map(calc))):'Noch leer'];
+}
+function quickAdd(date,cat){
+ const field=(n,t,req)=>`<label class="field"><span>${t}</span><input name="${n}" ${n==='name'?'':'inputmode="decimal"'} ${req?'placeholder="Pflichtfeld"':'placeholder="optional"'}></label>`;
+ sheet('Schnell hinzufügen',`<form novalidate>${field('name','Beschreibung',true)}${field('kcal','Kalorien (kcal)',true)}${field('carbs','Kohlenhydrate (g)')}${field('protein','Eiweiß (g)')}${field('fat','Fett (g)')}<p role="alert"></p><button class="primary">Eintragen</button></form>`,d=>{
+  let busy=false;
+  d.querySelector('form').onsubmit=async e=>{
+   e.preventDefault();if(busy)return;
+   const x=e.target.elements,say=t=>d.querySelector('[role=alert]').textContent=t,name=x.name.value.trim(),nutrients={};
+   for(const k of['kcal','carbs','protein','fat']){const t=x[k].value.trim();if(!t)continue;const v=Number(t.replace(',','.'));if(!(v>=0&&v<1e5))return say('Bitte nur Zahlen ab 0 eingeben.');nutrients[k]={value:v}}
+   if(!name||!nutrients.kcal)return say('Beschreibung und Kalorien werden gebraucht.');
+   busy=true;
+   const item={id:crypto.randomUUID(),foodId:'quick-'+crypto.randomUUID(),nameSnapshot:name,snap:{referenceAmount:1,referenceUnit:'portion',units:{portion:{amount:1,base:'portion'}},nutrients},amount:1,unit:'portion',createdAt:new Date().toISOString()};
+   try{await change(date,cat,l=>[...l,item]);d.close();target=null;location.hash=link('tagebuch',date)}catch(x){busy=false;say('Speichern fehlgeschlagen: '+x.message)}
+  };
+ });
+}
+let tab='last';
 async function pick(el,date,cat){
  target={date,cat};
  const {fav}=await load(),list=await all(),used=await recent();
- el.innerHTML=`<p><a href="${link('tagebuch',date)}">‹ Zurück</a></p><h1>Zu ${esc(cat)}</h1><p><a class="btn" href="#scan">Barcode scannen</a> <a class="btn" href="#lebensmittel">Online suchen oder anlegen</a></p><input type="search" id="q" placeholder="Lebensmittel suchen" aria-label="Lebensmittel suchen"><div id="hits"></div>`;
- const q=el.querySelector('#q'),hits=el.querySelector('#hits'),by=new Map(list.map(f=>[f.id,f]));
- const row=f=>`<a class="row" href="${link('entry',date,cat,'new:'+f.id)}"><span>${esc(f.name)} <span class="muted">${esc(f.brand)}</span></span><span>+</span></a>`;
- const group=(t,l)=>l.length?`<h2>${t}</h2>${l.map(row).join('')}`:'';
+ el.innerHTML=`<div class="topbar"><a class="back" href="${link('tagebuch',date)}">‹ Zurück</a><button type="button" id="moreAdd">${icon('plus')}Mehr</button></div>
+ <div class="hero-meal"><span class="tile">${icon(mealIcon(cat))}</span><div><h1>${esc(cat)}</h1><small>${nice(date)}</small></div></div>
+ <div class="searchrow"><input type="search" id="q" placeholder="Lebensmittel suchen" aria-label="Lebensmittel suchen"><a class="round" href="#scan" aria-label="Barcode scannen">${icon('scan')}</a></div>
+ <p class="chips tabs">${[['last','clock','Zuletzt'],['fav','star','Favoriten'],['own','user','Eigene']].map(([k,i,t])=>`<button type="button" class="chip" data-t="${k}" aria-pressed="${tab===k}">${icon(i)}${t}</button>`).join('')}</p><div id="hits"></div>
+ <div class="card online"><button type="button" id="online">${icon('globe')}Online suchen</button><small>Sendet den Suchbegriff an Open Food Facts.</small></div><div id="off" aria-live="polite"></div>`;
+ const q=el.querySelector('#q'),hits=el.querySelector('#hits'),box=el.querySelector('#off'),by=new Map(list.map(f=>[f.id,f]));
+ const row=f=>{const k=f.source!=='recipe'&&f.nutrients?.kcal;return`<a class="card food" href="${link('entry',date,cat,'new:'+f.id)}"><span class="grow"><b>${esc(f.name)}</b><small>${esc(f.brand||(f.source==='bls'?'BLS':'Eigenes'))}${k?', '+fmt(Math.round(k.value))+' kcal je 100 '+f.referenceUnit:''}</small></span><span class="round" aria-hidden="true">+</span></a>`};
  const show=()=>{
   if(q.value.trim()){hits.innerHTML=search(list,q.value).slice(0,40).map(row).join('')||'<p class="muted">Nichts gefunden.</p>';return}
-  const last=used.map(i=>by.get(i.foodId)).filter(Boolean).slice(0,10);
-  hits.innerHTML=group('Zuletzt verwendet',last)+group('Favoriten',list.filter(f=>fav.has(f.id)&&!last.includes(f)))||'<p class="muted">Tippe, um zu suchen.</p>';
+  const l=tab==='fav'?list.filter(f=>fav.has(f.id)):tab==='own'?list.filter(f=>f.source!=='bls'):used.map(i=>by.get(i.foodId)).filter(Boolean).slice(0,15);
+  hits.innerHTML=l.map(row).join('')||`<div class="empty">${icon(tab==='fav'?'star':tab==='own'?'user':'clock')}<p>${tab==='fav'?'Noch keine Favoriten.':tab==='own'?'Noch nichts Eigenes angelegt.':'Noch nichts eingetragen.'}</p></div>`;
  };
- q.oninput=show;show();
+ q.oninput=()=>{box.textContent='';show()};show();
+ el.querySelectorAll('[data-t]').forEach(b=>b.onclick=()=>{tab=b.dataset.t;q.value='';el.querySelectorAll('[data-t]').forEach(x=>x.setAttribute('aria-pressed',x===b));show()});
+ el.querySelector('#online').onclick=()=>{const t=q.value.trim();t?online.results(box,t):(box.textContent='Bitte zuerst oben einen Suchbegriff eingeben.')};
+ el.querySelector('#moreAdd').onclick=()=>sheet('Hinzufügen',[['quick','bolt','Schnell hinzufügen'],['new','pen','Lebensmittel ohne Barcode'],['scan','scan','Lebensmittel mit Barcode'],['redit/new/mahlzeit','bowl','Neue Mahlzeit erstellen'],['redit/new','cake','Neues Rezept erstellen']].map(([k,i,t])=>`<button type="button" class="opt" data-go="${k}">${icon(i)}${t}</button>`).join(''),d=>d.querySelectorAll('[data-go]').forEach(b=>b.onclick=()=>{d.close();b.dataset.go==='quick'?quickAdd(date,cat):location.hash=b.dataset.go}));
 }
 async function entry(el,date,cat,ref){
  const isNew=ref.startsWith('new:');let item,prev;
@@ -153,7 +199,7 @@ async function entry(el,date,cat,ref){
  const cats=await names(await meals(date));
  if(!cats.includes(cat)){if(isNew)cat=cats[0];else cats.push(cat)}
  const units=Object.keys(UNITS).filter(u=>toBase(1,u,item.snap)!==null);
- el.innerHTML=`<p><a href="${link('tagebuch',date)}">‹ Tagebuch</a></p><h1>${esc(item.nameSnapshot)}</h1><form>
+ el.innerHTML=`<p><a class="back" href="${link('tagebuch',date)}">‹ Tagebuch</a></p><h1>${esc(item.nameSnapshot)}</h1><form>
  <label class="row"><span>Menge</span><input name="amount" inputmode="decimal" value="${String(item.amount).replace('.',',')}"></label>
  <label class="row"><span>Einheit</span><select name="unit">${units.map(u=>`<option value="${u}"${u===item.unit?' selected':''}>${UNITS[u]}</option>`).join('')}</select></label>
  <label class="row"><span>Datum</span><input type="date" name="date" value="${date}" required></label>

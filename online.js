@@ -4,7 +4,7 @@ import * as scanner from './scanner.js';
 import {load,esc,nutrientRows} from './foods.js';
 const validCode=c=>/^\d{8,14}$/.test(c)&&(c.length<12||[...c].reverse().reduce((s,d,i)=>s+d*(i%2?3:1),0)%10===0);
 export function scan(el){
- el.innerHTML=`<p><a href="#lebensmittel">‹ Lebensmittel</a></p><h1>Barcode scannen</h1>
+ el.innerHTML=`<p><a class="back" href="#lebensmittel">‹ Lebensmittel</a></p><h1>Barcode scannen</h1>
  <div class="cam"><video playsinline muted></video><div></div></div><p id="state" role="status">Barcode in den Rahmen halten.</p><p><button id="again" hidden>Kamera erneut starten</button></p>
  <form><label>Oder Nummer eingeben <input inputmode="numeric" name="code"></label> <button>Suchen</button></form>`;
  const state=el.querySelector('#state'),again=el.querySelector('#again');
@@ -20,7 +20,7 @@ export async function preview(el,code){
  const {own}=await load(),have=own.find(f=>f.barcode===code&&!f.archived);
  if(!el.isConnected)return;
  if(have){location.replace('#food/'+have.id);return}
- const back='<p><a href="#scan">‹ Erneut scannen</a></p>',create=`<p><a class="btn" href="#new/${esc(code)}">Manuell anlegen</a></p>`;
+ const back='<p><a class="back" href="#scan">‹ Erneut scannen</a></p>',create=`<p><a class="btn" href="#new/${esc(code)}">Manuell anlegen</a></p>`;
  let f;
  try{f=await off.product(code)}catch(e){if(el.isConnected)el.innerHTML=`${back}<p>${esc(e.message)}</p>${create}`;return}
  if(!el.isConnected)return;

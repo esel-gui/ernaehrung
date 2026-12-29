@@ -12,6 +12,9 @@ BLS 4.0, Max Rubner-Institut (2025), CC BY 4.0, DOI 10.25826/Data20251217-134202
 Open Food Facts (ODbL) · zxing-wasm (MIT, siehe Lizenzdatei)
 
 ## Änderungen
+- 0.20 Richtwert je Mahlzeit (30/40/25/5 %) mit Fortschrittsring
+- 0.19 Akzentfarbe frei wählbar, Name mit Begrüßung, Profil mit Gewichtsverlauf, Animationen abschaltbar, Mahlzeit-Symbole, Gewicht in 0,1-Schritten
+- 0.18 Neue Seite zum Eintragen mit „Mehr“-Menü, Schnell hinzufügen und Mahlzeit erstellen; neue Wassergläser, Waage und Notiz-Symbol; Sportsymbole; Kalender, Diagrammauswahl und Einstellungen überarbeitet
 - 0.17 Lebensmittel, Rezepte, Trends und Einstellungen neu; eigene Menüs und Kalender; Wassergläser; Animationen
 - 0.16 Neugestaltung: warme Farben hell und dunkel, schwebende Navigation unten (auch iPad), neues Tagebuch mit aufklappbaren Inseln
 - 0.15 Kein Defizit bei Untergewicht oder erreichtem Zielgewicht, strengere Backup-Prüfung, Zutaten s7/s8 ergänzt, Zieldatum beim Verlassen zurückgesetzt

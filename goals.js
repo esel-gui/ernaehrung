@@ -40,7 +40,7 @@ export async function form(el){
  const opt=(v,t,c)=>`<option value="${v}"${String(v)===String(c)?' selected':''}>${t}</option>`;
  const inp=(n,t)=>`<label class="row"><span>${t}</span><input name="${n}" inputmode="decimal" value="${String(p[n]??'').replace('.',',')}"></label>`;
  const sel=(n,t,o)=>`<label class="row"><span>${t}</span><select name="${n}">${o}</select></label>`;
- el.innerHTML=`<p><a href="#einstellungen">‹ Einstellungen</a></p><h1>Profil und Ziel</h1><form novalidate>
+ el.innerHTML=`<p><a class="back" href="#einstellungen">‹ Einstellungen</a></p><h1>Profil und Ziel</h1><form novalidate>
  ${sel('sex','Geschlecht (für die Formel)',opt('w','weiblich',p.sex)+opt('m','männlich',p.sex))}${inp('age','Alter')}${inp('height','Größe in cm')}${inp('weight','Gewicht in kg')}
  ${sel('pal','Aktivität',PAL.map(([v,t])=>opt(v,t,p.pal)).join(''))}${sel('mode','Ziel',Object.entries(MODES).map(([k,[t]])=>opt(k,t,p.mode)).join(''))}${sel('rate','Tempo','')}${inp('goalWeight','Zielgewicht in kg (optional)')}${inp('manual','Eigenes kcal-Ziel (optional)')}
  <h2>Nährstoffverteilung</h2><p>${Object.keys(PRESETS).map(n=>`<button type="button" class="chip" data-p="${n}">${n}</button>`).join(' ')}</p>

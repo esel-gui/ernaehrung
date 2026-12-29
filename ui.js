@@ -1,4 +1,6 @@
 // Eigene Auswahlmenüs und eigener Kalender statt der System-Menüs.
+import {icon} from './icons.js';
+const SPORT={Gehen:'walk',Wandern:'hike',Joggen:'run',Radfahren:'bike',Schwimmen:'swim',Krafttraining:'gym',Yoga:'yoga',Sonstiges:'dots'};
 const esc=s=>String(s).replace(/[&<>"']/g,c=>`&#${c.charCodeAt(0)};`);
 const iso=d=>d.toLocaleDateString('sv');
 export function sheet(title,html,wire){
@@ -16,7 +18,7 @@ function select(s){
  Object.defineProperty(s,'value',{get:()=>proto.get.call(s),set:v=>{proto.set.call(s,v);label()}});
  const name=s.getAttribute('aria-label')||s.closest('label')?.querySelector('span')?.textContent||'Auswahl';
  b.setAttribute('aria-haspopup','dialog');s.hidden=true;s.after(b);label();s.addEventListener('change',label);
- b.onclick=e=>{e.preventDefault();sheet(name,[...s.options].map((o,i)=>`<button type="button" class="opt" data-i="${i}" aria-pressed="${i===s.selectedIndex}">${esc(o.textContent)}</button>`).join(''),d=>
+ b.onclick=e=>{e.preventDefault();sheet(name,[...s.options].map((o,i)=>`<button type="button" class="opt" data-i="${i}" aria-pressed="${i===s.selectedIndex}">${SPORT[o.textContent]?icon(SPORT[o.textContent]):''}${esc(o.textContent)}</button>`).join(''),d=>
   d.querySelectorAll('.opt').forEach(x=>x.onclick=()=>{s.selectedIndex=x.dataset.i;d.close();fire(s)}))};
 }
 export function calendar(value,pick){

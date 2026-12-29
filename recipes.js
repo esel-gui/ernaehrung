@@ -3,6 +3,7 @@ import {all,search,esc,fmt,nutrientRows} from './foods.js';
 import {scale} from './nutrition.js';
 import {UNITS,toBase} from './units.js';
 import {icon} from './icons.js';
+import * as diary from './diary.js';
 import {SUGGESTIONS} from './suggestions.js';
 const link=(...p)=>'#'+p.map(encodeURIComponent).join('/');
 // Rezept als "Lebensmittel": So funktionieren Tagebuch und Summen unverändert.
@@ -62,11 +63,11 @@ async function list(el){
 async function detail(el,id){
  const s=SUGGESTIONS.find(s=>s[0]===id);
  const r=s?preview(s,new Map((await all()).map(f=>[f.id,f]))):await get(id);if(!r){el.innerHTML='<p>Rezept nicht gefunden.</p>';return}
- const h=new Date().getHours(),cat=h<11?'Frühstück':h<15?'Mittagessen':h<21?'Abendessen':'Snacks';
- el.innerHTML=`<p><a href="#rezepte">‹ Rezepte</a></p><button type="button" class="photo" id="photo" aria-label="Bild ändern" aria-expanded="false">${frame(picture(r),r.name,r.suggestionId)}<span class="badge">📷 Bild</span></button>
+ const h=new Date().getHours(),cat=diary.target?.cat??(h<11?'Frühstück':h<15?'Mittagessen':h<21?'Abendessen':'Snacks');
+ el.innerHTML=`<p><a class="back" href="#rezepte">‹ Rezepte</a></p><button type="button" class="photo" id="photo" aria-label="Bild ändern" aria-expanded="false">${frame(picture(r),r.name,r.suggestionId)}<span class="badge">📷 Bild</span></button>
  <div id="sheet" class="sheet" hidden><button id="choose">${picture(r)?'Bild ändern':'Bild hinzufügen'}</button>${r.image||(r.preview&&custom[id])?'<button id="nopic">Eigenes Bild entfernen</button>':''}<button id="cancel" class="chip">Abbrechen</button></div>
  <input type="file" accept="image/*" id="pic" hidden><h1>${esc(r.name)}</h1><p class="muted">${esc(r.category)}</p><p>${esc(r.description)}</p>
- <p>${r.preview?'<button id="take">In meine Rezepte übernehmen</button>':`<a class="btn" href="${link('entry',new Date().toLocaleDateString('sv'),cat,'new:'+r.id)}">Ins Tagebuch</a> <button id="fav">${r.favorite?'★ Favorit':'☆ Als Favorit'}</button> <a class="btn" href="${link('redit',r.id)}">Bearbeiten</a>`}</p>
+ <p>${r.preview?'<button id="take">In meine Rezepte übernehmen</button>':`<a class="btn" href="${link('entry',diary.target?.date??new Date().toLocaleDateString('sv'),cat,'new:'+r.id)}">Ins Tagebuch</a> <button id="fav">${r.favorite?'★ Favorit':'☆ Als Favorit'}</button> <a class="btn" href="${link('redit',r.id)}">Bearbeiten</a>`}</p>
  <p id="err" role="alert"></p>
  <h2>Zutaten</h2><label class="row"><span>Für Portionen</span><input id="n" inputmode="decimal" value="${r.portions}"></label><div id="ing"></div>
  ${r.steps?`<h2>Zubereitung</h2><ol>${r.steps.split('\n').filter(s=>s.trim()).map(s=>`<li>${esc(s)}</li>`).join('')}</ol>`:''}
@@ -99,11 +100,12 @@ const shrink=file=>new Promise((ok,no)=>{
  img.onload=()=>{const s=Math.min(1,800/Math.max(img.width,img.height)),c=document.createElement('canvas');c.width=img.width*s;c.height=img.height*s;c.getContext('2d').drawImage(img,0,0,c.width,c.height);URL.revokeObjectURL(url);ok(c.toDataURL('image/jpeg',.8))};
  img.onerror=()=>no(new Error('Bild konnte nicht gelesen werden.'));img.src=url;
 });
-async function edit(el,id){
+async function edit(el,id,kind){
+ const meal=kind==='mahlzeit';
  const old=id==='new'?null:await get(id),foods=await all().then(l=>l.filter(f=>f.source!=='recipe'));
- const r=structuredClone(old??{name:'',description:'',category:'',portions:2,ingredients:[],steps:''});
+ const r=structuredClone(old??{name:'',description:'',category:meal?'Mahlzeit':'',portions:meal?1:2,ingredients:[],steps:''});
  const inp=(n,t,mode='text')=>`<label class="row"><span>${t}</span><input name="${n}" inputmode="${mode}" value="${esc(r[n])}"></label>`;
- el.innerHTML=`<p><a href="${old?link('recipe',id):'#rezepte'}">‹ Abbrechen</a></p><h1>${old?'Rezept bearbeiten':'Neues Rezept'}</h1><form novalidate>
+ el.innerHTML=`<p><a class="back" href="${old?link('recipe',id):'#rezepte'}">‹ Abbrechen</a></p><h1>${old?'Rezept bearbeiten':meal?'Neue Mahlzeit':'Neues Rezept'}</h1><form novalidate>
  ${inp('name','Name')}${inp('category','Kategorie')}${inp('description','Beschreibung')}${inp('portions','Portionen','decimal')}${inp('weight','Fertiggewicht in g (optional)','decimal')}
  <label class="row"><span>Bild</span><input type="file" accept="image/*" id="img"></label>
  <h2>Zutaten</h2><div id="ing"></div><input type="search" id="q" placeholder="Zutat suchen" aria-label="Zutat suchen"><div id="hits"></div><p id="sum" class="muted"></p>
@@ -134,7 +136,7 @@ async function edit(el,id){
  };
  rows();
 }
-export async function show(el,page,id){
+export async function show(el,page,id,kind){
  custom=(await db.readAll()).settings.find(s=>s.id==='suggestionImages')?.images??{};
- (page==='recipe'?detail(el,id):page==='redit'?edit(el,id):list(el)).catch(e=>el.innerHTML=`<p>Fehler: ${esc(e.message)}</p>`);
+ (page==='recipe'?detail(el,id):page==='redit'?edit(el,id,kind):list(el)).catch(e=>el.innerHTML=`<p>Fehler: ${esc(e.message)}</p>`);
 }
